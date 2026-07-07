@@ -121,3 +121,6 @@ nbproject
 .dir-locals.el
 Build.props
 Directory.Build.props
+
+__pycache__
+out/

@@ -390,8 +390,9 @@ def get_instruments_cashflows_df(instruments) -> pd.DataFrame:
             instrument = obj
 
         # Определяем структуру ног (Legs) для текущего инструмента
-        if hasattr(instrument, "legs"):
-            legs = [instrument.leg(i) for i in range(len(instrument.legs()))]
+        if hasattr(instrument, "leg"):
+            legs = [instrument.leg(i)
+                    for i in range(instrument.numberOfLegs())]
         elif hasattr(instrument, "cashflows"):
             legs = [instrument.cashflows()]
         else:
