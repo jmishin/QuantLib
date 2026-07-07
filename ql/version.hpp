@@ -32,7 +32,7 @@
 /*! @{ */
 
 //! version string
-#define QL_VERSION "1.43-rc"
+#define QL_VERSION "1.43-rc1"
 
 //! version hexadecimal number
 #define QL_HEX_VERSION 0x014300c0
