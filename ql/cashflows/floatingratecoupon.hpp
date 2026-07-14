@@ -35,6 +35,7 @@
 #include <ql/time/businessdayconvention.hpp>
 #include <ql/time/daycounter.hpp>
 #include <ql/handle.hpp>
+#include <ql/math/rounding.hpp>
 
 namespace QuantLib {
 
@@ -58,7 +59,8 @@ namespace QuantLib {
                            DayCounter dayCounter = DayCounter(),
                            bool isInArrears = false,
                            const Date& exCouponDate = Date(),
-                           BusinessDayConvention fixingConvention = Preceding);
+                           BusinessDayConvention fixingConvention = Preceding,
+                           const Rounding& paymentRounding = Rounding());
 
         //! \name LazyObject interface
         //@{
@@ -66,7 +68,7 @@ namespace QuantLib {
         //@}
         //! \name CashFlow interface
         //@{
-        Real amount() const override { return rate() * accrualPeriod() * nominal(); }
+        Real amount() const override { return paymentRounding_(rate() * accrualPeriod() * nominal()); }
         //@}
 
         //! \name Coupon interface
@@ -120,6 +122,7 @@ namespace QuantLib {
         BusinessDayConvention fixingConvention_;
         ext::shared_ptr<FloatingRateCouponPricer> pricer_;
         mutable Real rate_;
+        Rounding paymentRounding_;
     };
 
     // inline definitions

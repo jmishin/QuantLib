@@ -43,12 +43,13 @@ namespace QuantLib {
                                            DayCounter dayCounter,
                                            bool isInArrears,
                                            const Date& exCouponDate,
-                                           BusinessDayConvention fixingConvention)
+                                           BusinessDayConvention fixingConvention,
+                                           const Rounding& paymentRounding)
     : Coupon(paymentDate, nominal, startDate, endDate, refPeriodStart, refPeriodEnd, exCouponDate),
       index_(index), dayCounter_(std::move(dayCounter)),
       fixingDays_(fixingDays == Null<Natural>() ? (index ? index->fixingDays() : 0) : fixingDays),
       gearing_(gearing), spread_(spread), isInArrears_(isInArrears),
-      fixingConvention_(fixingConvention) {
+      fixingConvention_(fixingConvention), paymentRounding_(paymentRounding) {
         QL_REQUIRE(index_, "no index provided");
         QL_REQUIRE(gearing_!=0, "Null gearing not allowed");
 
@@ -74,7 +75,7 @@ namespace QuantLib {
             // out of coupon range
             return 0.0;
         } else {
-            return nominal() * rate() * accruedPeriod(d);
+            return paymentRounding_(nominal() * rate() * accruedPeriod(d));
         }
     }
 
