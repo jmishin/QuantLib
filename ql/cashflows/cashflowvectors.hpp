@@ -77,7 +77,8 @@ namespace QuantLib {
                     Calendar exCouponCalendar = Calendar(),
                     BusinessDayConvention exCouponAdjustment = Unadjusted,
                     bool exCouponEndOfMonth = false,
-                    BusinessDayConvention fixingConvention = Preceding) {
+                    BusinessDayConvention fixingConvention = Preceding,
+                    const Rounding& paymentRounding = Rounding()) {
 
         Size n = schedule.size()-1;
         QL_REQUIRE(!nominals.empty(), "no notional given");
@@ -139,7 +140,7 @@ namespace QuantLib {
                                                                floors,i),
                                     paymentDayCounter,
                                     start, end, refStart, refEnd, 
-						            exCouponDate)));
+						            exCouponDate, paymentRounding)));
             } else { // floating coupon
                 if (detail::noOption(caps, floors, i)) {
                     if constexpr (std::is_constructible_v<FloatingCouponType,
@@ -159,7 +160,7 @@ namespace QuantLib {
                                 detail::get(spreads, i, 0.0),
                                 refStart, refEnd,
                                 paymentDayCounter, isInArrears, exCouponDate,
-                                fixingConvention)));
+                                fixingConvention, paymentRounding)));
                     } else {
                         leg.push_back(ext::shared_ptr<CashFlow>(new
                             FloatingCouponType(
@@ -171,7 +172,7 @@ namespace QuantLib {
                                 detail::get(gearings, i, 1.0),
                                 detail::get(spreads, i, 0.0),
                                 refStart, refEnd,
-                                paymentDayCounter, isInArrears, exCouponDate)));
+                                paymentDayCounter, isInArrears, exCouponDate, paymentRounding)));
                     }
                 } else {
                     if constexpr (std::is_constructible_v<CappedFlooredCouponType,

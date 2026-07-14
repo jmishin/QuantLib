@@ -34,6 +34,7 @@
 #include <ql/patterns/singleton.hpp>
 #include <ql/time/schedule.hpp>
 #include <ql/optional.hpp>
+#include <ql/math/rounding.hpp>
 
 namespace QuantLib {
 
@@ -53,7 +54,8 @@ namespace QuantLib {
                    const DayCounter& dayCounter = DayCounter(),
                    bool isInArrears = false,
                    const Date& exCouponDate = Date(),
-                   BusinessDayConvention fixingConvention = Preceding);
+                   BusinessDayConvention fixingConvention = Preceding,
+                   const Rounding& paymentRounding = Rounding());
         //! \name Inspectors
         //@{
         const ext::shared_ptr<IborIndex>& iborIndex() const { return iborIndex_; }
@@ -161,6 +163,7 @@ namespace QuantLib {
         IborLeg& withFixingConvention(BusinessDayConvention);
         IborLeg& withIndexedCoupons(ext::optional<bool> b = true);
         IborLeg& withAtParCoupons(bool b = true);
+        IborLeg& withPaymentRounding(const Rounding& paymentRounding);
         operator Leg() const;
 
       private:
@@ -182,6 +185,7 @@ namespace QuantLib {
         BusinessDayConvention exCouponAdjustment_ = Unadjusted;
         bool exCouponEndOfMonth_ = false;
         ext::optional<bool> useIndexedCoupons_;
+        Rounding paymentRounding_;
     };
 
 }

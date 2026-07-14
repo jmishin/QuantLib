@@ -39,12 +39,13 @@ namespace QuantLib {
                          const DayCounter& dayCounter,
                          bool isInArrears,
                          const Date& exCouponDate,
-                         BusinessDayConvention fixingConvention)
+                         BusinessDayConvention fixingConvention,
+                         const Rounding& paymentRounding)
     : FloatingRateCoupon(paymentDate, nominal, startDate, endDate,
                          fixingDays, swapIndex, gearing, spread,
                          refPeriodStart, refPeriodEnd,
                          dayCounter, isInArrears, exCouponDate,
-                         fixingConvention),
+                         fixingConvention, paymentRounding),
       swapIndex_(swapIndex) {}
 
     void CmsCoupon::accept(AcyclicVisitor& v) {

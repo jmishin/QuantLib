@@ -30,11 +30,11 @@ namespace QuantLib {
         Spread spread, const Date &refPeriodStart,
         const Date &refPeriodEnd,
         const DayCounter &dayCounter, bool isInArrears, const Date &exCouponDate,
-        BusinessDayConvention fixingConvention)
+        BusinessDayConvention fixingConvention, const Rounding& paymentRounding)
         : FloatingRateCoupon(paymentDate, nominal, startDate, endDate,
                              fixingDays, index, gearing, spread,
                              refPeriodStart, refPeriodEnd, dayCounter,
-                             isInArrears, exCouponDate, fixingConvention),
+                             isInArrears, exCouponDate, fixingConvention, paymentRounding),
           index_(index) {}
 
     void CmsSpreadCoupon::accept(AcyclicVisitor &v) {

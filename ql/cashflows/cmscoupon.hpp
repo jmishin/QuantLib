@@ -51,7 +51,8 @@ namespace QuantLib {
                   const DayCounter& dayCounter = DayCounter(),
                   bool isInArrears = false,
                   const Date& exCouponDate = Date(),
-                  BusinessDayConvention fixingConvention = Preceding);
+                  BusinessDayConvention fixingConvention = Preceding,
+                  const Rounding& paymentRounding = Rounding());
         //! \name Inspectors
         //@{
         const ext::shared_ptr<SwapIndex>& swapIndex() const {

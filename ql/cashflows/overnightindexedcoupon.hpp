@@ -35,6 +35,7 @@
 #include <ql/indexes/iborindex.hpp>
 #include <ql/time/schedule.hpp>
 #include <ql/optional.hpp>
+#include <ql/math/rounding.hpp>
 
 
 namespace QuantLib {
@@ -75,7 +76,8 @@ namespace QuantLib {
                     const Date& rateComputationStartDate = Date(),
                     const Date& rateComputationEndDate = Date(),
                     const Date& exCouponDate = Date(),
-                    const ext::optional<Integer>& roundingPrecision = ext::nullopt);
+                    const ext::optional<Integer>& roundingPrecision = ext::nullopt,
+                    const Rounding& paymentRounding = Rounding());
         //! \name Inspectors
         //@{
         //! fixing dates for the rates to be compounded
@@ -243,7 +245,7 @@ namespace QuantLib {
         OvernightLeg& withLastRecentPeriodCalendar(const Calendar& lastRecentPeriodCalendar);
         OvernightLeg& withPaymentDates(const std::vector<Date>& paymentDates);
         OvernightLeg& withCouponPricer(const ext::shared_ptr<OvernightIndexedCouponPricer>& couponPricer);
-
+        OvernightLeg& withPaymentRounding(const Rounding& paymentRounding);
         operator Leg() const;
       private:
         Schedule schedule_;
@@ -270,6 +272,7 @@ namespace QuantLib {
         Calendar lastRecentPeriodCalendar_;
         std::vector<Date> paymentDates_;
         ext::shared_ptr<OvernightIndexedCouponPricer> couponPricer_;
+        Rounding paymentRounding_;
     };
 
 }

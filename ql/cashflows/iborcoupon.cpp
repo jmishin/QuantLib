@@ -45,12 +45,13 @@ namespace QuantLib {
                            const DayCounter& dayCounter,
                            bool isInArrears,
                            const Date& exCouponDate,
-                           BusinessDayConvention fixingConvention)
+                           BusinessDayConvention fixingConvention,
+                           const Rounding& paymentRounding)
     : FloatingRateCoupon(paymentDate, nominal, startDate, endDate,
                          fixingDays, iborIndex, gearing, spread,
                          refPeriodStart, refPeriodEnd,
                          dayCounter, isInArrears, exCouponDate,
-                         fixingConvention),
+                         fixingConvention, paymentRounding),
       iborIndex_(iborIndex) {
         fixingDate_ = FloatingRateCoupon::fixingDate();
     }
@@ -274,6 +275,12 @@ namespace QuantLib {
         return *this;
     }
 
+    IborLeg& IborLeg::withPaymentRounding(const Rounding& paymentRounding) {
+        paymentRounding_ = paymentRounding;
+        return *this;
+    }
+
+
     IborLeg::operator Leg() const {
 
         Leg leg = FloatingLeg<IborIndex, IborCoupon, CappedFlooredIborCoupon>(
@@ -281,7 +288,7 @@ namespace QuantLib {
                          paymentAdjustment_, fixingDays_, gearings_, spreads_,
                          caps_, floors_, inArrears_, zeroPayments_, paymentLag_, paymentCalendar_, 
 			             exCouponPeriod_, exCouponCalendar_, exCouponAdjustment_, exCouponEndOfMonth_,
-			             fixingConvention_);
+			             fixingConvention_, paymentRounding_);
 
         if (caps_.empty() && floors_.empty() && !inArrears_) {
             ext::shared_ptr<IborCouponPricer> pricer = ext::make_shared<BlackIborCouponPricer>(
