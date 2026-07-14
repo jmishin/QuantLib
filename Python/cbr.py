@@ -270,7 +270,7 @@ def save_to_excel(ruonia_df: pd.DataFrame, key_rate_df: pd.DataFrame, index_df: 
 if __name__ == "__main__":  # Метод Индекса RUONIA на стороне ЦБ содержит данные начиная с января 2021 года
     START_DATE = "2015-01-01"
     END_DATE = datetime.now().strftime("%Y-%m-%d")
-    OUTPUT_FILE = "cbr.xlsx"
+    OUTPUT_FILE = "out/cbr.xlsx"
 
     try:  # Скачиваем все три набора данных
         df_ruonia = fetch_ruonia_data(from_date=START_DATE, to_date=END_DATE)

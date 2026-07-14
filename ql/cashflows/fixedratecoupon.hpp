@@ -34,6 +34,7 @@
 #include <ql/interestrate.hpp>
 #include <ql/time/daycounter.hpp>
 #include <ql/time/schedule.hpp>
+#include <ql/math/rounding.hpp>
 
 namespace QuantLib {
 
@@ -50,7 +51,8 @@ namespace QuantLib {
                         const Date& accrualEndDate,
                         const Date& refPeriodStart = Date(),
                         const Date& refPeriodEnd = Date(),
-                        const Date& exCouponDate = Date());
+                        const Date& exCouponDate = Date(),
+                        const Rounding& paymentRounding = Rounding());
         FixedRateCoupon(const Date& paymentDate,
                         Real nominal,
                         InterestRate interestRate,
@@ -58,7 +60,8 @@ namespace QuantLib {
                         const Date& accrualEndDate,
                         const Date& refPeriodStart = Date(),
                         const Date& refPeriodEnd = Date(),
-                        const Date& exCouponDate = Date());
+                        const Date& exCouponDate = Date(),
+                        const Rounding& paymentRounding = Rounding());
         //@}
         //! \name LazyObject interface
         //@{
@@ -82,6 +85,7 @@ namespace QuantLib {
       private:
         InterestRate rate_;
         mutable Real amount_;
+        Rounding paymentRounding_;
     };
 
 
@@ -111,6 +115,7 @@ namespace QuantLib {
                                          const Calendar&,
                                          BusinessDayConvention,
                                          bool endOfMonth = false);
+        FixedRateLeg& withPaymentRounding(const Rounding& paymentRounding);
         operator Leg() const;
       private:
         Schedule schedule_;
@@ -124,6 +129,7 @@ namespace QuantLib {
         Calendar exCouponCalendar_;
         BusinessDayConvention exCouponAdjustment_ = Following;
         bool exCouponEndOfMonth_ = false;
+        Rounding paymentRounding_;
     };
 
     inline void FixedRateCoupon::accept(AcyclicVisitor& v) {

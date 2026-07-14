@@ -124,7 +124,7 @@ if __name__ == "__main__":
     # Пример выгрузки данных за текущий год
     START_DATE = "2015-01-01"
     END_DATE = datetime.now().strftime("%Y-%m-%d")
-    OUTPUT_FILE = f"ruonia.xlsx"
+    OUTPUT_FILE = f"data/ruonia.xlsx"
 
     try:
         ruonia_df = fetch_ruonia_data(from_date=START_DATE, to_date=END_DATE)

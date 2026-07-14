@@ -132,23 +132,24 @@ if __name__ == "__main__":
     # Тестируем на ОФЗ-ПК (флоатере), который обсуждали ранее
     # bond_id = "SU26238RMFS4"
 
-    # securities = MoexISS.securities("RU000A107X96")
-    # securities.to_excel('securities.xlsx')
+    # securities = MoexISS.securities("RU000A")
+    # securities.to_excel(r'data/securities.xlsx')
 
-    sec = pd.read_excel('securities.xlsx')
+    sec = pd.read_excel('data/securities.xlsx')
 
-    data = desc = history = None
-    for bond_id in sec[sec['isin'].isin(['RU000A105W08'])]['secid']:
+    data = desc = None
+    history = pd.DataFrame()
+    for bond_id in sec[sec['isin'].isin(['RU000A101F94'])]['secid']: #'RU000A105W08', 'RU000A107S10', 'RU000A107X96', 
         desc = MoexISS.description(bond_id, desc)
         data = MoexISS.bond_cf(bond_id, data)
-        history = MoexISS.history(bond_id, dt(2025, 1, 1))
+        history = pd.concat([history, MoexISS.history(bond_id, dt(2025, 1, 1))])
 
     if data:
         for file_name in data.keys():
-            data[file_name].to_excel(f"{file_name}.xlsx")
+            data[file_name].to_excel(f"data/{file_name}.xlsx")
 
     if not desc is None:
-        desc.to_excel('description.xlsx')
+        desc.to_excel(r'data/description.xlsx')
 
     if not history is None:
-        history.to_excel('history.xlsx')
+        history.to_excel(r'data/history.xlsx')
