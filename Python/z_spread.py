@@ -230,7 +230,7 @@ def make_bond_4():
             day_counter,
             schedule[i],
             schedule[i + 1],
-            r=rounding
+            paymentRounding=rounding
         )
         leg.append(cp)
 
