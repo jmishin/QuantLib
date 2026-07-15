@@ -139,7 +139,7 @@ if __name__ == "__main__":
 
     data = desc = None
     history = pd.DataFrame()
-    for bond_id in sec[sec['isin'].isin(['RU000A101F94'])]['secid']: #'RU000A105W08', 'RU000A107S10', 'RU000A107X96', 
+    for bond_id in sec[sec['isin'].isin(['RU000A10A7D2'])]['secid']: #'RU000A105W08', 'RU000A107S10', 'RU000A107X96', 
         desc = MoexISS.description(bond_id, desc)
         data = MoexISS.bond_cf(bond_id, data)
         history = pd.concat([history, MoexISS.history(bond_id, dt(2025, 1, 1))])

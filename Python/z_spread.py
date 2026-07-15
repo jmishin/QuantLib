@@ -246,12 +246,74 @@ def make_bond_4():
 
     return bond
 
+def make_bond_5(forecast_curve: ql.YieldTermStructureHandle):
+    #Россия, 29026 (ОФЗ-ПК, SU29026RMFS0) RU000A10A7D2																						
+
+    index = cmp_ruonia_index(forecast_curve)
+    load_fixings(r'data/ruonia.xlsx', index, forecast_curve.referenceDate().to_date(), "RUONIA")
+
+    issue_date = ql.Date().from_date(dt.fromisoformat("2024-12-04"))
+    maturity_date = ql.Date().from_date(dt.fromisoformat("2038-09-04"))
+    settlement_days = 0
+    face_amount = 1_000.0
+    day_counter = index.dayCounter()
+    gearing = 1.0
+    spread = 0.0  # spread + KC-RUONIA basis
+
+    schedule = ql.MakeSchedule(
+        effectiveDate=issue_date,
+        terminationDate=maturity_date,
+        tenor=ql.Period("3M"),
+        calendar=ql.Russia(),
+        convention=ql.Following,
+        # backwards=False,
+        # forwards=True,
+        rule=ql.DateGeneration.Forward
+    )
+
+    leg = ql.Leg()
+
+    for i in range(len(schedule) - 1):
+        cp = ql.OvernightIndexedCoupon(
+            ql.Russia(ql.Russia.Settlement).adjust(schedule[i + 1]),
+            face_amount,
+            schedule[i],
+            schedule[i + 1],
+            index,
+            gearing,
+            spread,
+            ql.Date(),
+            ql.Date(),
+            day_counter,
+            False,
+            ql.RateAveraging.Compound,
+            7,
+            paymentRounding = ql.ClosestRounding(2)
+        )
+        leg.append(cp)
+
+    # Используем стандартный конструктор базового класса Bond
+    bond = ql.Bond(settlement_days, ql.Russia(
+        ql.Russia.Settlement), issue_date, leg)
+
+    logger.info(
+        f"Облигация успешно создана. Количество купонов: {len(bond.cashflows())}.")
+
+    return bond
+
+
 
 def avg_ruonia_index(forecast_curve: ql.YieldTermStructureHandle) -> ql.OvernightIndex:
 
     cal = ql.BespokeCalendar("no_calendar")
 
     return ql.OvernightIndex("AVG_BOND_RUONIA", 0, ql.RUBCurrency(), cal, ql.Actual365Fixed(), forecast_curve)
+
+def cmp_ruonia_index(forecast_curve: ql.YieldTermStructureHandle) -> ql.OvernightIndex:
+
+    cal = ql.BespokeCalendar("no_calendar")
+
+    return ql.OvernightIndex("CMP_BOND_RUONIA", 0, ql.RUBCurrency(), cal, ql.ActualActual(ql.ActualActual.ISDA), forecast_curve)
 
 
 def avg_keyrate_index(forecast_curve: ql.YieldTermStructureHandle) -> ql.OvernightIndex:
@@ -392,15 +454,64 @@ def make_rub_ois(curve_date):
 
     return handle
 
+def make_rub_ois_flat_forward(curve_date):
+    today = ql.Date().from_date(curve_date)
+    ql.Settings.instance().evaluationDate = today
 
-def load_fixings(file_path: str, index: ql.Index, today: dt, index_name: str, sheet_name: str | None = None):
+    ois_data = load_ois_data(curve_date)
+    index = ruonia_index(None)
+    settlement_days = 1
+
+    ois_helpers = []
+    for tenor in ois_data:
+        q = ql.SimpleQuote(ois_data[tenor] / 100)
+
+        if tenor == "1D":
+            ois_helpers.append(
+                ql.OISRateHelper.forDates(
+                    today,
+                    ql.Russia().advance(today, 1, ql.Days),
+                    ql.QuoteHandle(q),
+                    index,
+                )
+            )
+        else:
+            ois_helpers.append(
+                ql.OISRateHelper(
+                    settlement_days,
+                    ql.Period(tenor),
+                    ql.QuoteHandle(q),
+                    index,
+                )
+            )
+
+    # ИСПОЛЬЗУЕМ PiecewiseLinearForward для постоянных форвардных ставок на хвосте
+    curve = ql.PiecewiseLinearForward(
+        0,
+        ql.Russia(),
+        ois_helpers,
+        ql.Actual365Fixed()
+    )
+
+    # ЯВНО ВКЛЮЧАЕМ ЭКСТРАПОЛЯЦИЮ
+    # Без этого вызова curve.zeroRate(ql.Period('15Y'), ...) выдаст ошибку
+    curve.enableExtrapolation()
+
+    handle = ql.YieldTermStructureHandle(curve)
+
+    return handle
+
+
+def load_fixings(file_path: str, index: ql.Index, today: dt, index_name: str, sheet_name: str | None = 'Sheet1'):
     """Считывает данные RUONIA из Excel и загружает их в QuantLib."""
     try:
 
         if index_name == "RUONIA":
-            rate_col = "Ruonia"
+            rate_col = "ruo"
+            date_col = "D0"
         elif index_name == "KeyRate":
             rate_col = "KeyRate"
+            date_col = "DT"
         else:
             raise Exception(f"Unknown index{index_name}")
 
@@ -408,28 +519,24 @@ def load_fixings(file_path: str, index: ql.Index, today: dt, index_name: str, sh
             sheet_name = index_name
 
         df = pd.read_excel(file_path, sheet_name=sheet_name).dropna(
-            subset=["Date", rate_col])
-        df["Date"] = pd.to_datetime(df["Date"])
-        df = df[["Date", rate_col]]
+            subset=[date_col, rate_col])
+        df[date_col] = pd.to_datetime(df[date_col])
+        df = df[[date_col, rate_col]]
 
-        # df = dt[dt["Date"] < dt]
-        # ql_dates = [ql.Date(r.day, r.month, r.year) for r in df["Date"]]
-        # fixing_values = [float(rate) / 100.0 for rate in df["Ruonia"]]
-
-        date_range = pd.date_range(start=df["Date"].min(), end=today, freq='D')
-        df_daily = df.set_index('Date').reindex(date_range).ffill()
+        date_range = pd.date_range(start=df[date_col].min(), end=today, freq='D')
+        df_daily = df.set_index(date_col).reindex(date_range).ffill()
         df_daily.reset_index(level=0, inplace=True)
-        df_daily.columns = ['Date', rate_col]
+        df_daily.columns = [date_col, rate_col]
         df = df_daily
 
-        df = df[df["Date"] < pd.to_datetime(today)]
+        df = df[df[date_col] < pd.to_datetime(today)]
 
         cal = index.fixingCalendar()
 
         ql_dates = []
 
         for _, r in df.iterrows():
-            ql_date = ql.Date(r["Date"].day, r["Date"].month, r["Date"].year)
+            ql_date = ql.Date().from_date(r[date_col].to_pydatetime())
             rate = float(r[rate_col]) / 100.0
             if cal.isBusinessDay(ql_date):
                 index.addFixing(ql_date, rate)
@@ -704,7 +811,7 @@ def get_instruments_cashflows_df(instruments) -> pd.DataFrame:
                                     first_fixing_date = fixing_dates[0]
                                     last_fixing_date = fixing_dates[-1]
                             if hasattr(fl_coupon, 'fixingDays'):
-                                fixing_weights = list(fl_coupon.fixingDays())
+                                fixing_weights = None #list(fl_coupon.fixingDays())
                         else:
                             # Логика для обычных Floating купонов (Ibor, Swap)
                             if hasattr(fl_coupon, 'fixingDate'):
@@ -804,12 +911,12 @@ def main():
 
         ql.Settings.instance().evaluationDate = today
 
-        forecast_curve = make_rub_ois(curve_date)
+        forecast_curve = make_rub_ois_flat_forward(curve_date)
 
-        isin = "SU26233RMFS5"
+        isin = "SU29026RMFS0"
         # avg_index = avg_keyrate_index(forecast_curve)
         # load_fixings(r'data/cbr.xlsx', avg_index, curve_date, "KeyRate")
-        bond = make_bond_4()
+        bond = make_bond_5(forecast_curve)
 
         provider = ExcelPriceProvider("data/history.xlsx")
 
