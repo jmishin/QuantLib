@@ -1,8 +1,15 @@
-import QuantLib as ql
+from typing import Any, Dict, List, Union
 from datetime import datetime as dt
+import QuantLib as ql
+from datetime import datetime as dt, timedelta
 from numpy import datetime64
 import pandas as pd
 import logging
+
+from typing import Any, Tuple, Union, cast
+
+from ql_plot import plot_1D
+
 
 # https://implementingquantlib.substack.com/p/spread-calculations
 # https://www.quantlibguide.com/A%20taste%20of%20QuantLib.html
@@ -69,9 +76,6 @@ def make_bond(forecast_curve: ql.YieldTermStructureHandle):
     pricer = ql.ArithmeticLookbackONCouponPricer()
     ql.setCouponPricer(bond.cashflows(), pricer)
 
-    logger.info(
-        f"Облигация успешно создана. Количество купонов: {len(bond.cashflows())}.")
-
     return bond
 
 
@@ -127,9 +131,6 @@ def make_bond_2(forecast_curve: ql.YieldTermStructureHandle):
 
     pricer = ql.ArithmeticLookbackONCouponPricer()
     ql.setCouponPricer(bond.cashflows(), pricer)
-
-    logger.info(
-        f"Облигация успешно создана. Количество купонов: {len(bond.cashflows())}.")
 
     return bond
 
@@ -192,9 +193,6 @@ def make_bond_3(forecast_curve: ql.YieldTermStructureHandle):
 
     ql.setCouponPricer(bond.cashflows(), pricer)
 
-    logger.info(
-        f"Облигация успешно создана. Количество купонов: {len(bond.cashflows())}.")
-
     return bond
 
 
@@ -241,16 +239,15 @@ def make_bond_4():
         leg
     )
 
-    logger.info(
-        f"Облигация успешно создана. Количество купонов: {len(bond.cashflows())}.")
-
     return bond
 
+
 def make_bond_5(forecast_curve: ql.YieldTermStructureHandle):
-    #Россия, 29026 (ОФЗ-ПК, SU29026RMFS0) RU000A10A7D2																						
+    # Россия, 29026 (ОФЗ-ПК, SU29026RMFS0) RU000A10A7D2
 
     index = cmp_ruonia_index(forecast_curve)
-    load_fixings(r'data/ruonia.xlsx', index, forecast_curve.referenceDate().to_date(), "RUONIA")
+    load_fixings(r'data/ruonia.xlsx', index,
+                 forecast_curve.referenceDate().to_date(), "RUONIA")
 
     issue_date = ql.Date().from_date(dt.fromisoformat("2024-12-04"))
     maturity_date = ql.Date().from_date(dt.fromisoformat("2038-09-04"))
@@ -264,8 +261,8 @@ def make_bond_5(forecast_curve: ql.YieldTermStructureHandle):
         effectiveDate=issue_date,
         terminationDate=maturity_date,
         tenor=ql.Period("3M"),
-        calendar=ql.Russia(),
-        convention=ql.Following,
+        calendar=ql.NullCalendar(),
+        convention=ql.Unadjusted,
         # backwards=False,
         # forwards=True,
         rule=ql.DateGeneration.Forward
@@ -288,7 +285,9 @@ def make_bond_5(forecast_curve: ql.YieldTermStructureHandle):
             False,
             ql.RateAveraging.Compound,
             7,
-            paymentRounding = ql.ClosestRounding(2)
+            0,
+            applyObservationShift=True,
+            paymentRounding=ql.ClosestRounding(2)
         )
         leg.append(cp)
 
@@ -296,11 +295,118 @@ def make_bond_5(forecast_curve: ql.YieldTermStructureHandle):
     bond = ql.Bond(settlement_days, ql.Russia(
         ql.Russia.Settlement), issue_date, leg)
 
-    logger.info(
-        f"Облигация успешно создана. Количество купонов: {len(bond.cashflows())}.")
+    return bond
+
+
+def make_bond_6(forecast_curve: ql.YieldTermStructureHandle):
+    # Облигации: Россия, 29028 (ОФЗ-ПК, SU29028RMFS6) (FIGI BBG01YH390G2, 29028RMFS, ОФЗ 29028, RU000A10D4Z9)
+
+    index = cmp_ruonia_index(forecast_curve)
+    load_fixings(r'data/ruonia.xlsx', index,
+                 forecast_curve.referenceDate().to_date(), "RUONIA")
+
+    issue_date = ql.Date().from_date(dt.fromisoformat("2025-10-22"))
+    maturity_date = ql.Date().from_date(dt.fromisoformat("2039-10-22"))
+    settlement_days = 0
+    face_amount = 1_000.0
+    day_counter = index.dayCounter()
+    gearing = 1.0
+    spread = 0.0
+
+    schedule = ql.MakeSchedule(
+        effectiveDate=issue_date,
+        terminationDate=maturity_date,
+        tenor=ql.Period("3M"),
+        calendar=ql.NullCalendar(),
+        convention=ql.Unadjusted,
+        # backwards=False,
+        # forwards=True,
+        rule=ql.DateGeneration.Forward
+    )
+
+    leg = ql.Leg()
+
+    for i in range(len(schedule) - 1):
+        cp = ql.OvernightIndexedCoupon(
+            ql.Russia(ql.Russia.Settlement).adjust(
+                schedule[i + 1], ql.Following),
+            face_amount,
+            schedule[i],
+            schedule[i + 1],
+            index,
+            gearing,
+            spread,
+            ql.Date(),
+            ql.Date(),
+            day_counter,
+            False,
+            ql.RateAveraging.Compound,
+            7,
+            0,
+            applyObservationShift=True,
+            paymentRounding=ql.ClosestRounding(2)
+        )
+        leg.append(cp)
+
+    # Используем стандартный конструктор базового класса Bond
+    bond = ql.Bond(settlement_days, ql.Russia(
+        ql.Russia.Settlement), issue_date, leg)
 
     return bond
 
+
+def make_ofz_ruonia_cmp(forecast_curve: ql.YieldTermStructureHandle, issue_date: dt, maturity_date: dt) -> ql.Bond:
+
+    index = cmp_ruonia_index(forecast_curve)
+    load_fixings(r'data/ruonia.xlsx', index,
+                 forecast_curve.referenceDate().to_date(), "RUONIA")
+
+    settlement_days = 0
+    face_amount = 1_000.0
+    day_counter = index.dayCounter()
+    gearing = 1.0
+    spread = 0.0
+
+    schedule = ql.MakeSchedule(
+        effectiveDate=ql.Date().from_date(issue_date),
+        terminationDate=ql.Date().from_date(maturity_date),
+        tenor=ql.Period("3M"),
+        calendar=ql.NullCalendar(),
+        convention=ql.Unadjusted,
+        # backwards=False,
+        # forwards=True,
+        rule=ql.DateGeneration.Forward
+    )
+
+    leg = ql.Leg()
+
+    for i in range(len(schedule) - 1):
+        cp = ql.OvernightIndexedCoupon(
+            ql.Russia(ql.Russia.Settlement).adjust(
+                schedule[i + 1], ql.Following),
+            face_amount,
+            schedule[i],
+            schedule[i + 1],
+            index,
+            gearing,
+            spread,
+            ql.Date(),
+            ql.Date(),
+            day_counter,
+            False,
+            ql.RateAveraging.Compound,
+            7,
+            0,
+            applyObservationShift=True,
+            paymentRounding=ql.ClosestRounding(2)
+        )
+        leg.append(cp)
+
+    # Используем стандартный конструктор базового класса Bond
+    bond = ql.Bond(settlement_days, ql.Russia(
+        ql.Russia.Settlement), ql.Date().from_date(issue_date), leg)
+
+    return bond
 
 
 def avg_ruonia_index(forecast_curve: ql.YieldTermStructureHandle) -> ql.OvernightIndex:
@@ -309,9 +415,10 @@ def avg_ruonia_index(forecast_curve: ql.YieldTermStructureHandle) -> ql.Overnigh
 
     return ql.OvernightIndex("AVG_BOND_RUONIA", 0, ql.RUBCurrency(), cal, ql.Actual365Fixed(), forecast_curve)
 
+
 def cmp_ruonia_index(forecast_curve: ql.YieldTermStructureHandle) -> ql.OvernightIndex:
 
-    cal = ql.BespokeCalendar("no_calendar")
+    cal = ql.NullCalendar()
 
     return ql.OvernightIndex("CMP_BOND_RUONIA", 0, ql.RUBCurrency(), cal, ql.ActualActual(ql.ActualActual.ISDA), forecast_curve)
 
@@ -358,6 +465,7 @@ def load_ois_data(quote_date: dt, file_path: str = "../ois_ruonia.xlsx") -> dict
         (df["quoteDate_iso"] == target_date_iso)
         & (df["rate"].notna())
         & (df["rate"] != "No data")
+        & (df["rate"] != "Нет данных")
         & (df["term"].notna())
     ].copy()
 
@@ -454,6 +562,7 @@ def make_rub_ois(curve_date):
 
     return handle
 
+
 def make_rub_ois_flat_forward(curve_date):
     today = ql.Date().from_date(curve_date)
     ql.Settings.instance().evaluationDate = today
@@ -465,7 +574,6 @@ def make_rub_ois_flat_forward(curve_date):
     ois_helpers = []
     for tenor in ois_data:
         q = ql.SimpleQuote(ois_data[tenor] / 100)
-
         if tenor == "1D":
             ois_helpers.append(
                 ql.OISRateHelper.forDates(
@@ -484,18 +592,27 @@ def make_rub_ois_flat_forward(curve_date):
                     index,
                 )
             )
+            last_quote = q
 
+    ois_helpers.append(
+                ql.OISRateHelper(
+                    settlement_days,
+                    ql.Period("50Y"),
+                    ql.QuoteHandle(last_quote),
+                    index,
+                )
+            )
+    
     # ИСПОЛЬЗУЕМ PiecewiseLinearForward для постоянных форвардных ставок на хвосте
-    curve = ql.PiecewiseLinearForward(
+    # curve = ql.PiecewiseLinearForward(
+    curve = ql.PiecewiseCubicZero(
         0,
         ql.Russia(),
         ois_helpers,
         ql.Actual365Fixed()
     )
 
-    # ЯВНО ВКЛЮЧАЕМ ЭКСТРАПОЛЯЦИЮ
-    # Без этого вызова curve.zeroRate(ql.Period('15Y'), ...) выдаст ошибку
-    curve.enableExtrapolation()
+    # curve.enableExtrapolation()
 
     handle = ql.YieldTermStructureHandle(curve)
 
@@ -523,7 +640,8 @@ def load_fixings(file_path: str, index: ql.Index, today: dt, index_name: str, sh
         df[date_col] = pd.to_datetime(df[date_col])
         df = df[[date_col, rate_col]]
 
-        date_range = pd.date_range(start=df[date_col].min(), end=today, freq='D')
+        date_range = pd.date_range(
+            start=df[date_col].min(), end=today, freq='D')
         df_daily = df.set_index(date_col).reindex(date_range).ffill()
         df_daily.reset_index(level=0, inplace=True)
         df_daily.columns = [date_col, rate_col]
@@ -541,8 +659,6 @@ def load_fixings(file_path: str, index: ql.Index, today: dt, index_name: str, sh
             if cal.isBusinessDay(ql_date):
                 index.addFixing(ql_date, rate)
                 ql_dates.append(ql_date)
-
-        logger.info(f"Успешно загружено {len(ql_dates)} фиксингов")
 
     except Exception as e:
         logger.error(f"Ошибка при обработке или загрузке данных: {e}")
@@ -586,149 +702,11 @@ def calculate_zspread_brent(today: ql.Date, bond: ql.Bond, base_curve: ql.YieldT
     return z_spread
 
 
-# def get_instruments_cashflows_df(instruments) -> pd.DataFrame:
-#     """Строит детальный DataFrame по денежным потокам для любых объектов QuantLib.
-
-#     Добавлены поля:
-#         - fixing_weights: список весов (дней/долей) для каждого фиксинга в купоне.
-#     """
-#     # 1. Приводим входные данные к единому формату словаря {deal_id: instrument}
-#     if isinstance(instruments, dict):
-#         instruments_dict = instruments
-#     elif isinstance(instruments, (list, tuple)):
-#         instruments_dict = {f"deal_{i}": inst for i,
-#                             inst in enumerate(instruments, start=1)}
-#     else:
-#         instruments_dict = {"deal_1": instruments}
-
-#     records = []
-
-#     # 2. Основной цикл по всем объектам
-#     for deal_id, obj in instruments_dict.items():
-
-#         # Разворачиваем хелпер в базовый инструмент, если необходимо
-#         if hasattr(obj, "instrument"):
-#             instrument = obj.instrument()
-#         else:
-#             instrument = obj
-
-#         # Определяем структуру ног (Legs) для текущего инструмента
-#         if hasattr(instrument, "leg"):
-#             legs = [instrument.leg(i)
-#                     for i in range(instrument.numberOfLegs())]
-#         elif hasattr(instrument, "cashflows"):
-#             legs = [instrument.cashflows()]
-#         else:
-#             continue  # Пропускаем неподдерживаемые объекты
-
-#         # Итерируемся по каждой ноге инструмента
-#         for leg_idx, leg in enumerate(legs, start=1):
-#             for cf in leg:
-#                 coupon = ql.as_coupon(cf)
-#                 fl_coupon = ql.as_overnight_indexed_coupon(cf)
-#                 if fl_coupon is None:
-#                     fl_coupon = ql.as_floating_rate_coupon(cf)
-#                     is_overnight = False
-#                 else:
-#                     is_overnight = True
-
-#                 # Определяем купонные свойства
-#                 if coupon is not None:
-#                     cf_type = "interest"
-#                     rate_type = "float" if fl_coupon is not None else "fix"
-#                     accrual_start = coupon.accrualStartDate().to_date()
-#                     accrual_end = coupon.accrualEndDate().to_date()
-#                     days = accrual_end - accrual_start
-#                     dcf = coupon.accrualPeriod()
-#                     convention = coupon.dayCounter().name()
-#                     rate = coupon.rate() * 100
-
-#                 else:
-#                     cf_type = "principal"
-#                     rate_type = None
-#                     accrual_start = accrual_end = days = dcf = rate = convention = None
-
-#                 # Инициализируем поля фиксингов и весов
-#                 first_fixing_date = last_fixing_date = None
-#                 fixing_dates = fixing_rates = fixing_weights = None
-#                 spread = None
-
-#                 if fl_coupon is not None:
-#                     # Пробуем привести к типу OvernightIndexedCoupon для извлечения весов
-
-#                     spread = fl_coupon.spread() * 100
-
-#                     try:
-#                         # Попытка работы со специфичным интерфейсом Overnight купонов
-
-#                         fixing_dates = [d.to_date().isoformat()[:10]
-#                                         for d in fl_coupon.fixingDates()]
-#                         fixing_rates = [fl_coupon.index().fixing(d)
-#                                         for d in fl_coupon.fixingDates()]
-
-#                         if (len(fixing_dates)):
-#                             first_fixing_date = fixing_dates[0]
-#                             last_fixing_date = fixing_dates[-1]
-
-#                         # Извлекаем веса фиксингов (число дней действия ставки)
-#                         if hasattr(fl_coupon, "fixingWeights"):
-#                             fixing_weights = list(
-#                                 fl_coupon.fixingWeights())
-#                         elif hasattr(fl_coupon, "dt"):
-#                             fixing_weights = list(fl_coupon.dt())
-
-#                     except AttributeError:
-#                         pass
-
-#                     # Если это обычный флоатер (не овернайт) — у него 1 дата и вес равен 1 купонному периоду/дню
-#                     if not is_overnight:
-#                         try:
-#                             fix_date = fl_coupon.fixingDate()
-#                             first_fixing_date = last_fixing_date = fix_date.to_date()
-#                             fixing_dates = [fix_date.to_date()]
-#                             fixing_rates = [fl_coupon.index().fixing(fix_date)]
-#                             # Для классического купона вес единичный
-#                             fixing_weights = [1]
-#                         except Exception:
-#                             pass
-
-#                 # Собираем финальную запись
-#                     records.append(
-#                         {
-#                             "deal_id": deal_id,
-#                             "leg": leg_idx,
-#                             "type": cf_type,
-#                             "rate_type": rate_type,
-#                             "accrual_start": accrual_start,
-#                             "accrual_end": accrual_end,
-#                             "days": days,
-#                             "payment_date": cf.date().to_date(),
-#                             "dcf": dcf,
-#                             "convention": convention,
-#                             "rate": rate,
-#                             "spread": spread,
-#                             "amount": cf.amount(),
-#                             "first_fixing_date": first_fixing_date,
-#                             "last_fixing_date": last_fixing_date,
-#                             "fixing_dates": fixing_dates,
-#                             "fixing_rates": fixing_rates,
-#                             "fixing_weights": fixing_weights,
-#                         }
-#                     )
-
-#     # 3. Формируем DataFrame и сортируем данные
-#     df = pd.DataFrame(records)
-#     if not df.empty:
-#         df = df.sort_values(
-#             by=["deal_id", "leg", "payment_date"]).reset_index(drop=True)
-
-#     return df
-
-
-def get_instruments_cashflows_df(instruments) -> pd.DataFrame:
+def cashflows_table(instruments) -> pd.DataFrame:
     """Строит детальный DataFrame по денежным потокам для любых объектов QuantLib.
 
-    Исправлена логика обработки фиксированных купонов.
+    Добавлены поля:
+        - fixing_weights: список весов (дней/долей) для каждого фиксинга в купоне.
     """
     # 1. Приводим входные данные к единому формату словаря {deal_id: instrument}
     if isinstance(instruments, dict):
@@ -743,6 +721,7 @@ def get_instruments_cashflows_df(instruments) -> pd.DataFrame:
 
     # 2. Основной цикл по всем объектам
     for deal_id, obj in instruments_dict.items():
+
         # Разворачиваем хелпер в базовый инструмент, если необходимо
         if hasattr(obj, "instrument"):
             instrument = obj.instrument()
@@ -750,11 +729,9 @@ def get_instruments_cashflows_df(instruments) -> pd.DataFrame:
             instrument = obj
 
         # Определяем структуру ног (Legs) для текущего инструмента
-        if hasattr(instrument, "numberOfLegs"):
+        if hasattr(instrument, "leg"):
             legs = [instrument.leg(i)
                     for i in range(instrument.numberOfLegs())]
-        elif hasattr(instrument, "leg"):
-            legs = [instrument.leg(0)]
         elif hasattr(instrument, "cashflows"):
             legs = [instrument.cashflows()]
         else:
@@ -763,192 +740,329 @@ def get_instruments_cashflows_df(instruments) -> pd.DataFrame:
         # Итерируемся по каждой ноге инструмента
         for leg_idx, leg in enumerate(legs, start=1):
             for cf in leg:
-                # Проверяем базовые типы
                 coupon = ql.as_coupon(cf)
+                fl_coupon = ql.as_overnight_indexed_coupon(cf)
+                fix_coupon = ql.as_fixed_rate_coupon(cf)
+                if fl_coupon is None:
+                    fl_coupon = ql.as_floating_rate_coupon(cf)
+                    is_overnight = False
+                else:
+                    is_overnight = True
 
-                # Инициализируем переменные для плавающего купона
-                fl_coupon = None
-                is_overnight = False
-
-                # Инициализируем поля фиксингов и весов дефолтными значениями
-                first_fixing_date = last_fixing_date = fixing_weights = None
+                accrual_start = accrual_end = days = dcf = rate = convention = rate_type = None
+                # Инициализируем поля фиксингов и весов
+                first_fixing_date = last_fixing_date = None
+                fixing_dates = fixing_rates = fixing_weights = None
+                spread = None
 
                 # Определяем купонные свойства
                 if coupon is not None:
                     cf_type = "interest"
+                    rate_type = "float" if fl_coupon is not None else "fix"
                     accrual_start = coupon.accrualStartDate().to_date()
                     accrual_end = coupon.accrualEndDate().to_date()
-                    days = (accrual_end - accrual_start).days
+                    days = accrual_end - accrual_start
                     dcf = coupon.accrualPeriod()
                     convention = coupon.dayCounter().name()
+                    rate = coupon.rate() * 100
 
-                    # Пробуем определить, плавающий ли купон
-                    fl_coupon = ql.as_overnight_indexed_coupon(cf)
                     if fl_coupon is not None:
-                        is_overnight = True
-                        rate_type = "float"
-                    else:
-                        fl_coupon = ql.as_floating_rate_coupon(cf)
-                        if fl_coupon is not None:
-                            rate_type = "float"
+
+                        spread = fl_coupon.spread() * 100
+
+                        # try:
+                        #     # Попытка работы со специфичным интерфейсом Overnight купонов
+
+                        #     # Извлекаем веса фиксингов (число дней действия ставки)
+                        #     if hasattr(fl_coupon, "fixingWeights"):
+                        #         ≈
+                        #     elif hasattr(fl_coupon, "dt"):
+
+                        # except AttributeError:
+                        #     pass
+
+                        # Если это обычный флоатер (не овернайт) — у него 1 дата и вес равен 1 купонному периоду/дню
+                        if not is_overnight:
+
+                            fix_date = fl_coupon.fixingDate()
+                            first_fixing_date = last_fixing_date = fix_date.to_date()
+                            fixing_dates = [fix_date.to_date()]
+                            fixing_rates = [fl_coupon.index().fixing(fix_date)]
+                            # Для классического купона вес единичный
+                            fixing_weights = [1]
                         else:
-                            rate_type = "fix"
+                            fixing_dates = [d.to_date().isoformat()[:10]
+                                            for d in fl_coupon.fixingDates()]
+                            fixing_rates = [fl_coupon.index().fixing(d)
+                                            for d in fl_coupon.fixingDates()]
 
-                    # Безопасное извлечение ставки (для плавающих купонов может потребоваться оценка)
-                    try:
-                        rate = coupon.rate() * 100
-                    except Exception:
-                        rate = None  # Если форвардная ставка еще не доступна в индексе
-
-                    # Заполняем специфичные поля для плавающих купонов, если они есть
-                    if rate_type == "float" and fl_coupon is not None:
-                        if is_overnight:
-                            # Логика для Overnight купонов (вытаскиваем даты фиксации при наличии)
-                            if hasattr(fl_coupon, 'fixingDates'):
-                                fixing_dates = [d.to_date()
+                            if (len(fixing_dates)):
+                                first_fixing_date = fixing_dates[0]
+                                last_fixing_date = fixing_dates[-1]
+                                fixing_dates = [d.to_date().isoformat()[:10]
                                                 for d in fl_coupon.fixingDates()]
-                                if fixing_dates:
-                                    first_fixing_date = fixing_dates[0]
-                                    last_fixing_date = fixing_dates[-1]
-                            if hasattr(fl_coupon, 'fixingDays'):
-                                fixing_weights = None #list(fl_coupon.fixingDays())
-                        else:
-                            # Логика для обычных Floating купонов (Ibor, Swap)
-                            if hasattr(fl_coupon, 'fixingDate'):
-                                first_fixing_date = last_fixing_date = fl_coupon.fixingDate().to_date()
-
+                                fixing_rates = [fl_coupon.index().fixing(
+                                    d) for d in fl_coupon.fixingDates()]
+                                fixing_weights = list(fl_coupon.dt())
                 else:
-                    # Логика для выплаты номинала (Principal)
                     cf_type = "principal"
-                    rate_type = None
-                    accrual_start = accrual_end = days = dcf = rate = convention = None
 
-                # Собираем строку данных
-                records.append({
-                    "deal_id": deal_id,
-                    "leg_idx": leg_idx,
-                    "date": cf.date().to_date(),
-                    "amount": cf.amount(),
-                    "cf_type": cf_type,
-                    "rate_type": rate_type,
-                    "accrual_start": accrual_start,
-                    "accrual_end": accrual_end,
-                    "days": days,
-                    "dcf": dcf,
-                    "convention": convention,
-                    "rate": rate,
-                    "first_fixing_date": first_fixing_date,
-                    "last_fixing_date": last_fixing_date,
-                    "fixing_weights": fixing_weights
-                })
+                # Собираем финальную запись
+                records.append(
+                    {
+                        "deal_id": deal_id,
+                        "leg": leg_idx,
+                        "type": cf_type,
+                        "rate_type": rate_type,
+                        "accrual_start": accrual_start,
+                        "accrual_end": accrual_end,
+                        "days": days,
+                        "payment_date": cf.date().to_date(),
+                        "dcf": dcf,
+                        "convention": convention,
+                        "rate": rate,
+                        "spread": spread,
+                        "amount": cf.amount(),
+                        "first_fixing_date": first_fixing_date,
+                        "last_fixing_date": last_fixing_date,
+                        "fixing_dates": fixing_dates,
+                        "fixing_rates": fixing_rates,
+                        "fixing_weights": fixing_weights,
+                    }
+                )
 
-    return pd.DataFrame(records)
+    # 3. Формируем DataFrame и сортируем данные
+    df = pd.DataFrame(records)
+    if not df.empty:
+        df = df.sort_values(
+            by=["deal_id", "leg", "payment_date"]).reset_index(drop=True)
+
+    return df
 
 
 class ExcelPriceProvider:
 
     def __init__(self, file_path: str):
-        """Инициализирует провайдер данных и строит быстрый индекс в памяти."""
-        # Читаем только необходимые колонки для экономии памяти
-        df = pd.read_excel(file_path, usecols=["SECID", "TRADEDATE", "CLOSE"])
+        """Инициализирует провайдер данных и строит быстрый индекс для всех колонок."""
 
-        # 1. Очищаем текстовые поля SECID
+        # Вычисляем, какие типы данных применить при чтении
+        # SECID читаем как строку, чтобы не потерялись ведущие нули
+        dtype_dict = {"SECID": str}
+
+        # Считываем весь файл
+        df = pd.read_excel(file_path, dtype=dtype_dict)
+
+        # 2. Очищаем текстовые поля SECID
         df["SECID"] = df["SECID"].astype(str).str.strip()
 
-        # 2. Приводим TRADEDATE к типу datetime64
+        # 3. Приводим TRADEDATE к типу datetime64
         if not pd.api.types.is_datetime64_any_dtype(df["TRADEDATE"]):
-            df["TRADEDATE"] = pd.to_datetime(
-                df["TRADEDATE"], dayfirst=True, errors="coerce"
-            )
+            df["TRADEDATE"] = pd.to_datetime(df["TRADEDATE"], errors="coerce")
 
-        # 3. Очищаем и конвертируем CLOSE во float
-        if df["CLOSE"].dtype == object:
-            df["CLOSE"] = (
-                df["CLOSE"]
-                .astype(str)
-                .str.replace(",", ".", regex=False)
-                .str.replace(r"\s+", "", regex=True)
-            )
-        df["CLOSE"] = pd.to_numeric(df["CLOSE"], errors="coerce")
+        # 4. Удаляем строки, где нет обязательных ключей индекса
+        df = df.dropna(subset=["SECID", "TRADEDATE"])
 
-        # 4. Удаляем строки, где нет SECID, даты или цены
-        df = df.dropna(subset=["SECID", "TRADEDATE", "CLOSE"])
+        # 5. Очищаем и нормализуем числовые колонки (все, кроме ключей)
+        key_cols = ["SECID", "TRADEDATE"]
+        for col in df.columns:
+            if col in key_cols:
+                continue
 
-        # 5. Строим MultiIndex и сортируем его
-        df = df.set_index(["SECID", "TRADEDATE"]).sort_index()
+            # Если колонка текстовая, очищаем от пробелов и меняем запятые на точки
+            if df[col].dtype == object:
+                df[col] = (
+                    df[col]
+                    .astype(str)
+                    .str.replace(",", ".", regex=False)
+                    .str.replace(r"\s+", "", regex=True)
+                )
 
-        # Сохраняем в память только серию с ценами
-        self._prices = df["CLOSE"]
+            # Пробуем конвертировать в числа. Если не получается (например, текстовое имя),
+            # errors='ignore' оставит колонку в исходном виде (строкой).
+            df[col] = pd.to_numeric(df[col], errors="coerce")
 
-    def get_close_price(self, isin: str, trade_date: dt) -> float:
+        # 6. Строим MultiIndex по ключевым колонкам и сортируем его
+        df = df.set_index(key_cols).sort_index()
+
+        # Сохраняем весь DataFrame в память
+        self._data = df
+
+    def get_values(
+        self, isin: str, trade_date: dt, columns: Union[List[str], Tuple[str, ...]]
+    ) -> Tuple[Any, ...]:
+        """Универсальный метод.
+
+        Принимает ISIN, дату и перечень колонок. Возвращает кортеж значений в
+        соответствующем порядке.
+        """
         target_date = pd.Timestamp(trade_date).normalize()
         target_isin = str(isin).strip()
 
         try:
-            price = self._prices.loc[(target_isin, target_date)]
+            # Получаем срез данных для ключа (isin, date)
+            idx = cast(Any, (target_isin, target_date))
+            row_data = self._data.loc[idx]
 
-            if isinstance(price, pd.Series):
-                price = price.iloc[-1]
+            # Страховка от дублей в Excel (если индекс неуникальный, loc вернет DataFrame)
+            if isinstance(row_data, pd.DataFrame):
+                row_data = row_data.iloc[-1]
 
-            if pd.isna(price):
-                raise ValueError(
-                    f"Цена для {target_isin} на дату {target_date} отсутствует (NaN).")
+            result_list = []
+            for col in columns:
+                if col not in row_data.index:
+                    raise KeyError(
+                        f"Колонка '{col}' отсутствует в исходном файле данных."
+                    )
 
-            return float(price)
+                val = row_data[col]
+
+                # Проверяем на NaN (пустое значение в Excel)
+                if pd.isna(val):
+                    val = None
+                # Конвертируем типы numpy в стандартные типы Python
+                elif hasattr(val, "item"):
+                    val = val.item()
+
+                result_list.append(val)
+
+            # Возвращаем строго кортеж
+            return tuple(result_list)
 
         except KeyError:
             raise KeyError(
-                f"Комбинация ISIN {target_isin} и даты {target_date} не найдена в индексе.")
+                f"Комбинация ISIN {target_isin} и даты {target_date.strftime('%Y-%m-%d')} не найдена в индексе."
+            )
+
+
+def load_bond_list(file_name: str = 'data/bonds.xlsx') -> pd.DataFrame:
+    df = pd.read_excel(file_name)
+    df['SECID'] = df["Бумага"].str.extract(r"([A-Z]{2}[A-Z0-9]{10})")
+    return df
 
 
 def main():
     try:
-        logger.info(f'ql.__version__ = {ql.__version__}')
+        logger.info(f"ql.__version__ = {ql.__version__}")
 
+        # 1. Задаем параметры и диапазон дат
+
+        start_date = dt(2026, 6, 1)  # Начало диапазона
+        end_date = dt(2026, 7, 15)  # Конец диапазона
         bps = 1e-4
-        curve_date = dt(2026, 7, 7)
-        today = ql.Date().from_date(curve_date)
 
-        ql.Settings.instance().evaluationDate = today
-
-        forecast_curve = make_rub_ois_flat_forward(curve_date)
-
-        isin = "SU29026RMFS0"
-        # avg_index = avg_keyrate_index(forecast_curve)
-        # load_fixings(r'data/cbr.xlsx', avg_index, curve_date, "KeyRate")
-        bond = make_bond_5(forecast_curve)
+        # Список для сохранения результатов каждой итерации
+        results_list = []
 
         provider = ExcelPriceProvider("data/history.xlsx")
 
-        clean_price = provider.get_close_price(isin, curve_date)
+        # securities = {"SU29028RMFS6":make_bond_6, "SU29026RMFS0":make_bond_5}
+        bonds = load_bond_list()
+        securities = pd.read_excel('data/securities.xlsx')
+        securities = securities.set_index('isin')
 
-        base_curve = forecast_curve
-        pricing_engine = ql.DiscountingBondEngine(base_curve)
-        bond.setPricingEngine(pricing_engine)
+        # 2. Цикл по диапазону дат и бумагам
 
-        market_price = ql.BondPrice(clean_price, ql.BondPrice.Clean)
+        for current_date in [d.to_date() for d in ql.Russia().businessDayList(ql.Date().from_date(start_date), ql.Date().from_date(end_date))]:
+            try:
 
-        ytm = bond.bondYield(
-            market_price, ql.Actual365Fixed(), ql.Compounded, ql.Annual) * 100
+                # Настройка QuantLib на текущую дату
+                today = ql.Date().from_date(current_date)
+                ql.Settings.instance().evaluationDate = today
 
-        logger.info(f"CLOSE для {isin} на {curve_date}: {clean_price}")
-        logger.info(f"NPV: {bond.NPV():.6f}")
-        logger.info(
-            f"ACI: {bond.accruedAmount(today) * bond.notional(today) / 100:.6f}")
-        logger.info(f"YTM: {ytm:.2f}")
+                # Инициализация кривой и облигации
+                forecast_curve = make_rub_ois_flat_forward(current_date)
+                # plot_1D(forecast_curve)
+                # break
+                # for sec_id, builder in securities.items():
+                for idx, r in bonds.iterrows():
 
-        cf_table = get_instruments_cashflows_df(bond)
-        # cf_table['fdays'] = cf_table['last_fixing_date'].astype(
-        #     "datetime64[s]") - cf_table['first_fixing_date'].astype("datetime64[s]")
-        # logger.info(cf_table[['accrual_start', 'accrual_end', 'rate',
-        #             'spread', 'first_fixing_date', 'last_fixing_date', 'fdays']])
-        cf_table.to_excel(f"out/{curve_date.isoformat()}_{isin}.xlsx")
+                    sec_id = securities.loc[r['ISIN']]['secid']
+                    effective_date = r['Начало начисления купонов']
+                    maturity_date = r['Погашение']
 
-        z_spread = calculate_zspread_brent(
-            today, bond, forecast_curve, market_price.amount())
-        logger.info(f"Z-Spread: {z_spread * 10000.0:.0f} bps")
+                    # Получаем цену на текущую дату
+                    close_price, moex_z_spread, moex_aci, moex_z_spread_waprice, wap_price = provider.get_values(
+                        sec_id, current_date, ['CLOSE', 'ZSPREAD', 'ACCINT', 'ZSPREADATWAPRICE', 'WAPRICE'])
+
+                    clean_price = wap_price
+
+                    
+                    if moex_z_spread is None:
+                        logger.warning(
+                            f"Нет moex_z_spread для {sec_id} на {current_date}, пропускаем.")
+
+                        continue
+
+                    bond = make_ofz_ruonia_cmp(forecast_curve, effective_date, maturity_date)
+
+                    base_curve = forecast_curve
+                    pricing_engine = ql.DiscountingBondEngine(base_curve)
+                    bond.setPricingEngine(pricing_engine)
+
+                    market_price = ql.BondPrice(
+                        clean_price, ql.BondPrice.Clean)
+
+                    # Расчет метрик
+                    npv = bond.NPV()
+                    aci = bond.accruedAmount(
+                        today) * bond.notional(today) / 100
+                    ytm = (
+                        bond.bondYield(
+                            market_price,
+                            ql.Actual365Fixed(),
+                            ql.Compounded,
+                            ql.Annual,
+                        )
+                        * 100
+                    )
+                    z_spread = (
+                        calculate_zspread_brent(
+                            today, bond, forecast_curve, market_price.amount()
+                        )
+                        / bps
+                    )
+
+                    logger.info(
+                        f"Расчет для {sec_id} на {current_date} успешно выполнен.")
+
+                    # Сохраняем метрики дня в словарь
+                    results_list.append(
+                        {
+                            "Date": current_date.strftime("%Y-%m-%d"),
+                            "SECID": sec_id,
+                            "CleanPrice": clean_price,
+                            "NPV": npv,
+                            "ACI": aci,
+                            "YTM": ytm,
+                            "Z_Spread": z_spread,
+                            "ZSPREAD": moex_z_spread * 100 if moex_z_spread is not None else None,
+                            "ZSPREADATWAPRICE": moex_z_spread_waprice * 100 if moex_z_spread_waprice is not None else None,
+                            "ACI_MOEX": moex_aci
+                        }
+                    )
+
+                    # Опционально: сохраняем кэш-флоу для каждого дня отдельно
+                    cf_table = cashflows_table(bond)
+                    cf_table.to_excel(
+                        f"out/{current_date.strftime('%Y-%m-%d')}_{sec_id}_cf.xlsx"
+                    )
+                    break
+
+            except Exception as item_error:
+                logger.error(
+                    f"Ошибка при расчете на дату {current_date}: {item_error}")
+
+        # 3. Сохранение итоговой таблицы по всем датам в один файл
+        if results_list:
+            df_results = pd.DataFrame(results_list)
+            output_path = f"out/metrics_history.xlsx"
+            df_results.to_excel(output_path, index=False)
+            logger.info(f"Все результаты успешно сохранены в {output_path}")
+        else:
+            logger.warning("Нет данных для сохранения.")
+
     except Exception as e:
-        logger.error(e)
+        logger.error(f"Глобальная ошибка в main: {e}")
 
 
 if __name__ == "__main__":

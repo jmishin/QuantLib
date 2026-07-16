@@ -1,7 +1,7 @@
 
 import QuantLib as ql
 from datetime import datetime as dt
-from z_spread import avg_keyrate_index, get_instruments_cashflows_df, make_rub_ois
+from z_spread import avg_keyrate_index, cashflows_table, make_rub_ois
 
 
 def construct_swap(forecast_curve, spec, spread, term):
@@ -100,7 +100,7 @@ def main():
         forecast_curve, 'RUB KEY RATE A 1M AVG 1D LOAN', 0.0, "3Y")
     
 
-    get_instruments_cashflows_df(swap).to_excel(r'out/makeois.xlsx')
+    cashflows_table(swap).to_excel(r'out/makeois.xlsx')
 
 
 if __name__ == "__main__":

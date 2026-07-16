@@ -69,7 +69,7 @@ def update_column_types(
     return df
 
 
-def get_ruonia_data(client: Client, from_date: str, to_date: str) -> pd.DataFrame:ы
+def get_ruonia_data(client: Client, from_date: str, to_date: str) -> pd.DataFrame:
     """Получает оперативные данные RUONIA за указанный период."""
     logger.info(f"Запрос ставок RUONIA с {from_date} по {to_date}")
     try:
@@ -113,6 +113,7 @@ def calculate_custom_ruonia_index(start_date: str, end_date: str, df_ruonia: pd.
     merged_data["ruonia_index"] = 1.0
     merged_data["last_ruonia_date"] = pd.to_datetime(start_date)
     merged_data["day_count_fraction"] = 0.0
+    merged_data["mult"] = 0.0
 
     d1 = pd.to_datetime(start_date)
     last_ruonia_date = d1
@@ -131,12 +132,13 @@ def calculate_custom_ruonia_index(start_date: str, end_date: str, df_ruonia: pd.
 
         day_count_fraction = actact.year_fraction(
             last_ruonia_date, current_date)
-        new_ruonia_index = last_ruonia_index * \
-            (1.0 + (last_ruonia / 100.0) * day_count_fraction)
+        mult = (1.0 + (last_ruonia / 100.0) * day_count_fraction)
+        new_ruonia_index = last_ruonia_index * mult
 
         merged_data.at[current_date, "day_count_fraction"] = day_count_fraction
         merged_data.at[current_date, "ruonia_index"] = new_ruonia_index
         merged_data.at[current_date, "last_ruonia_date"] = last_ruonia_date
+        merged_data.at[current_date, "mult"] = mult
 
         current_ruo = row["ruo"]
         if pd.notnull(current_ruo):

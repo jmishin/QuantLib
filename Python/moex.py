@@ -136,10 +136,11 @@ if __name__ == "__main__":
     # securities.to_excel(r'data/securities.xlsx')
 
     sec = pd.read_excel('data/securities.xlsx')
+    isin_list = ["RU000A10A7D2", "RU000A10AA93", "RU000A10D4Z9", "RU000A10D525"]
 
     data = desc = None
     history = pd.DataFrame()
-    for bond_id in sec[sec['isin'].isin(['RU000A10A7D2'])]['secid']: #'RU000A105W08', 'RU000A107S10', 'RU000A107X96', 
+    for bond_id in sec[sec['isin'].isin(isin_list)]['secid']: #'RU000A105W08', 'RU000A107S10', 'RU000A107X96', 
         desc = MoexISS.description(bond_id, desc)
         data = MoexISS.bond_cf(bond_id, data)
         history = pd.concat([history, MoexISS.history(bond_id, dt(2025, 1, 1))])
