@@ -121,7 +121,8 @@ int main() {
 
         // ====================================================================
         // 5. РАСЧЕТ РЫНОЧНЫХ МЕТРИК ОТНОСИТЕЛЬНО КОТИРОВКИ (YIELD & Z-SPREAD)
-        // ====================================================================
+        // ==================================================================== 
+        
         Real marketCleanPrice = 101.0;
         Logger::info("Входные параметры оценки: чистая рыночная цена котировки = " +
                      std::to_string(marketCleanPrice) + "%");
@@ -154,6 +155,8 @@ int main() {
             auto spreadedEngine =
                 ext::make_shared<DiscountingBondEngine>(Handle<YieldTermStructure>(spreadedCurve));
             bond.setPricingEngine(spreadedEngine);
+
+            auto npv = bond.NPV();
 
             // Определение лямбда-функции невязки целевой цены
             auto discrepancy = [&](Spread s) -> Real {
