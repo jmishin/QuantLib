@@ -594,18 +594,18 @@ def make_rub_ois_flat_forward(curve_date):
             )
             last_quote = q
 
-    ois_helpers.append(
-                ql.OISRateHelper(
-                    settlement_days,
-                    ql.Period("50Y"),
-                    ql.QuoteHandle(last_quote),
-                    index,
-                )
-            )
-    
+    # ois_helpers.append(
+    #             ql.OISRateHelper(
+    #                 settlement_days,
+    #                 ql.Period("50Y"),
+    #                 ql.QuoteHandle(last_quote),
+    #                 index,
+    #             )
+    #         )
+
     # ИСПОЛЬЗУЕМ PiecewiseLinearForward для постоянных форвардных ставок на хвосте
     # curve = ql.PiecewiseLinearForward(
-    curve = ql.PiecewiseCubicZero(
+    curve = ql.PiecewiseMonotonicParabolicCubicZero(
         0,
         ql.Russia(),
         ois_helpers,
@@ -614,6 +614,33 @@ def make_rub_ois_flat_forward(curve_date):
 
     # curve.enableExtrapolation()
 
+    # extend curve with flat forward 1D
+    cal = index.fixingCalendar()
+    last_date = curve.maxDate()
+    last_date_1 = cal.advance(last_date, -1, ql.Days)
+    last_fwd1d_rate = curve.forwardRate(
+        last_date_1, last_date, index.dayCounter(), ql.Simple)
+    last_df = curve.discount(last_date)
+    # last_fwd1d_rate = ql.InterestRate(0.30, index.dayCounter(), ql.Simple, ql.Annual)
+    dates = ql.MakeSchedule(curve.referenceDate(), index.fixingCalendar().advance(
+        curve.maxDate(), 10, ql.Years), ql.Period('1D'))
+    dfs = []
+
+    for i in range(len(dates)):
+        d = dates[i]
+        if (d <= last_date):
+            last_df = curve.discount(d)
+        else:
+            last_df = last_df / (1 + last_fwd1d_rate.rate() *
+                                 index.dayCounter().yearFraction(dates[i-1], dates[i]))
+        dfs.append(last_df)
+
+    assert (len(dfs) == len(dates))
+
+    curve = ql.DiscountCurve(
+        dates.dates(), dfs, index.dayCounter(), index.fixingCalendar(), ql.LogLinear())
+
+    assert (curve.maxDate() == dates.dates()[-1])
     handle = ql.YieldTermStructureHandle(curve)
 
     return handle
@@ -742,7 +769,7 @@ def cashflows_table(instruments) -> pd.DataFrame:
             for cf in leg:
                 coupon = ql.as_coupon(cf)
                 fl_coupon = ql.as_overnight_indexed_coupon(cf)
-                fix_coupon = ql.as_fixed_rate_coupon(cf)
+                # fix_coupon = ql.as_fixed_rate_coupon(cf)
                 if fl_coupon is None:
                     fl_coupon = ql.as_floating_rate_coupon(cf)
                     is_overnight = False
@@ -765,7 +792,7 @@ def cashflows_table(instruments) -> pd.DataFrame:
                     dcf = coupon.accrualPeriod()
                     convention = coupon.dayCounter().name()
                     rate = coupon.rate() * 100
-
+                    
                     if fl_coupon is not None:
 
                         spread = fl_coupon.spread() * 100
@@ -819,6 +846,7 @@ def cashflows_table(instruments) -> pd.DataFrame:
                         "days": days,
                         "payment_date": cf.date().to_date(),
                         "dcf": dcf,
+                        "payment_dcf" : None,
                         "convention": convention,
                         "rate": rate,
                         "spread": spread,
@@ -972,7 +1000,7 @@ def main():
                 # Инициализация кривой и облигации
                 forecast_curve = make_rub_ois_flat_forward(current_date)
                 # plot_1D(forecast_curve)
-                # break
+
                 # for sec_id, builder in securities.items():
                 for idx, r in bonds.iterrows():
 
@@ -981,19 +1009,19 @@ def main():
                     maturity_date = r['Погашение']
 
                     # Получаем цену на текущую дату
-                    close_price, moex_z_spread, moex_aci, moex_z_spread_waprice, wap_price = provider.get_values(
-                        sec_id, current_date, ['CLOSE', 'ZSPREAD', 'ACCINT', 'ZSPREADATWAPRICE', 'WAPRICE'])
+                    close_price, moex_z_spread, moex_aci, moex_z_spread_waprice, wap_price, moex_ytm_at_wap = provider.get_values(
+                        sec_id, current_date, ['CLOSE', 'ZSPREAD', 'ACCINT', 'ZSPREADATWAPRICE', 'WAPRICE', 'YIELDATWAP'])
 
                     clean_price = wap_price
 
-                    
                     if moex_z_spread is None:
                         logger.warning(
                             f"Нет moex_z_spread для {sec_id} на {current_date}, пропускаем.")
 
                         continue
 
-                    bond = make_ofz_ruonia_cmp(forecast_curve, effective_date, maturity_date)
+                    bond = make_ofz_ruonia_cmp(
+                        forecast_curve, effective_date, maturity_date)
 
                     base_curve = forecast_curve
                     pricing_engine = ql.DiscountingBondEngine(base_curve)
@@ -1037,7 +1065,8 @@ def main():
                             "Z_Spread": z_spread,
                             "ZSPREAD": moex_z_spread * 100 if moex_z_spread is not None else None,
                             "ZSPREADATWAPRICE": moex_z_spread_waprice * 100 if moex_z_spread_waprice is not None else None,
-                            "ACI_MOEX": moex_aci
+                            "ACCINT": moex_aci,
+                            "YIELDATWAP": moex_ytm_at_wap
                         }
                     )
 
@@ -1046,7 +1075,7 @@ def main():
                     cf_table.to_excel(
                         f"out/{current_date.strftime('%Y-%m-%d')}_{sec_id}_cf.xlsx"
                     )
-                    break
+                    # break
 
             except Exception as item_error:
                 logger.error(
@@ -1055,6 +1084,12 @@ def main():
         # 3. Сохранение итоговой таблицы по всем датам в один файл
         if results_list:
             df_results = pd.DataFrame(results_list)
+            df_results['Diff'] = (
+                df_results['ZSPREADATWAPRICE'] - df_results['Z_Spread']).round(1)
+            print(df_results.groupby('SECID').agg({
+                'Diff': ['min', 'max', 'mean']
+            })
+            )
             output_path = f"out/metrics_history.xlsx"
             df_results.to_excel(output_path, index=False)
             logger.info(f"Все результаты успешно сохранены в {output_path}")

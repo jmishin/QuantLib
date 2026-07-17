@@ -69,7 +69,7 @@ class MoexISS():
 
         _, df = MoexISS._iss_data(url, params, {'description': table}, 1)
         return df['description']
-
+# https://iss.moex.com/iss/history/engines/stock/markets/bonds/securities/SU29029RMFS4.json
     @staticmethod
     def history(ticker: str, from_dt: dt, till_dt: dt = dt.today(), table: pd.DataFrame = pd.DataFrame()) -> pd.DataFrame:
         url = f"{MoexISS._BASE_URL}/history/engines/stock/markets/bonds/securities/{ticker}.json"
