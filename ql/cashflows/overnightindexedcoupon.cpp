@@ -24,6 +24,7 @@
 #include <ql/cashflows/couponpricer.hpp>
 #include <ql/cashflows/cashflowvectors.hpp>
 #include <ql/cashflows/overnightindexedcouponpricer.hpp>
+#include <ql/cashflows/arithmeticlookbackoncouponpricer.hpp>
 #include <ql/cashflows/blackovernightindexedcouponpricer.hpp>
 #include <ql/cashflows/overnightindexedcoupon.hpp>
 #include <ql/cashflows/fixedratecoupon.hpp>
@@ -181,10 +182,10 @@ namespace QuantLib {
 
         switch (averagingMethod) {
           case RateAveraging::Simple:
-            QL_REQUIRE(
-                fixingDays_ == overnightIndex->fixingDays() && !applyObservationShift_ && lockoutDays_ == 0,
-                "Cannot price an overnight coupon with simple averaging with lookback or lockout.");
-            setPricer(ext::make_shared<ArithmeticAveragedOvernightIndexedCouponPricer>(telescopicValueDates));
+            if(fixingDays_ == overnightIndex->fixingDays() && !applyObservationShift_ && lockoutDays_ == 0)
+                setPricer(ext::make_shared<ArithmeticAveragedOvernightIndexedCouponPricer>(telescopicValueDates));
+            else
+                setPricer(ext::make_shared<ArithmeticLookbackONCouponPricer>());
             break;
           case RateAveraging::Compound:
             setPricer(ext::make_shared<CompoundingOvernightIndexedCouponPricer>());
@@ -541,7 +542,7 @@ namespace QuantLib {
         return *this;
     }
 
-    OvernightLeg& OvernightLeg::withLastRecentPeriod(const ext::optional<Period>& lastRecentPeriod) {
+    OvernightLeg& OvernightLeg::withLastRecentPeriod(const std::optional<Period>& lastRecentPeriod) {
         lastRecentPeriod_ = lastRecentPeriod;
         return *this;
     }

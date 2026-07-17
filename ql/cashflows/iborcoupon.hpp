@@ -161,7 +161,7 @@ namespace QuantLib {
                                     BusinessDayConvention,
                                     bool endOfMonth = false);
         IborLeg& withFixingConvention(BusinessDayConvention);
-        IborLeg& withIndexedCoupons(ext::optional<bool> b = true);
+        IborLeg& withIndexedCoupons(std::optional<bool> b = true);
         IborLeg& withAtParCoupons(bool b = true);
         IborLeg& withPaymentRounding(const Rounding& paymentRounding);
         operator Leg() const;
