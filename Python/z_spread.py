@@ -729,7 +729,7 @@ def calculate_zspread_brent(today: ql.Date, bond: ql.Bond, base_curve: ql.YieldT
     return z_spread
 
 
-def cashflows_table(instruments) -> pd.DataFrame:
+def cashflows_table(instruments, discount_curve: ql.YieldTermStructureHandle | None = None) -> pd.DataFrame:
     """Строит детальный DataFrame по денежным потокам для любых объектов QuantLib.
 
     Добавлены поля:
@@ -767,6 +767,7 @@ def cashflows_table(instruments) -> pd.DataFrame:
         # Итерируемся по каждой ноге инструмента
         for leg_idx, leg in enumerate(legs, start=1):
             for cf in leg:
+                payment_date = cf.date().to_date()
                 coupon = ql.as_coupon(cf)
                 fl_coupon = ql.as_overnight_indexed_coupon(cf)
                 # fix_coupon = ql.as_fixed_rate_coupon(cf)
@@ -792,7 +793,7 @@ def cashflows_table(instruments) -> pd.DataFrame:
                     dcf = coupon.accrualPeriod()
                     convention = coupon.dayCounter().name()
                     rate = coupon.rate() * 100
-                    
+
                     if fl_coupon is not None:
 
                         spread = fl_coupon.spread() * 100
@@ -834,20 +835,33 @@ def cashflows_table(instruments) -> pd.DataFrame:
                 else:
                     cf_type = "principal"
 
+
+                today = df = payment_dcf = zero_rate = None
+                if discount_curve:
+                    today = discount_curve.referenceDate().to_date()
+                    if (payment_date >= today):
+                        df = discount_curve.discount(cf.date())
+                        payment_dcf = discount_curve.dayCounter().yearFraction(
+                            discount_curve.referenceDate(), cf.date())
+                        zero_rate = discount_curve.zeroRate(cf.date(), discount_curve.dayCounter(), ql.Compounded).rate()
+
                 # Собираем финальную запись
                 records.append(
                     {
+                        "today" : today,
                         "deal_id": deal_id,
                         "leg": leg_idx,
                         "type": cf_type,
                         "rate_type": rate_type,
                         "accrual_start": accrual_start,
                         "accrual_end": accrual_end,
+                        "payment_date": payment_date,
                         "days": days,
-                        "payment_date": cf.date().to_date(),
-                        "dcf": dcf,
-                        "payment_dcf" : None,
                         "convention": convention,
+                        "dcf": dcf,
+                        "payment_dcf": payment_dcf,
+                        "df": df,
+                        "zero_rate" : zero_rate,
                         "rate": rate,
                         "spread": spread,
                         "amount": cf.amount(),
@@ -1071,7 +1085,7 @@ def main():
                     )
 
                     # Опционально: сохраняем кэш-флоу для каждого дня отдельно
-                    cf_table = cashflows_table(bond)
+                    cf_table = cashflows_table(bond, base_curve)
                     cf_table.to_excel(
                         f"out/{current_date.strftime('%Y-%m-%d')}_{sec_id}_cf.xlsx"
                     )
