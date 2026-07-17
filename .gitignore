@@ -1,3 +1,4 @@
+.DS_Store
 # Compilation artifacts
 configure
 quantlib-config
