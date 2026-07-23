@@ -9,6 +9,7 @@ import logging
 from typing import Any, Tuple, Union, cast
 
 from ql_plot import plot_1D
+import re
 
 
 # https://implementingquantlib.substack.com/p/spread-calculations
@@ -355,6 +356,66 @@ def make_bond_6(forecast_curve: ql.YieldTermStructureHandle):
     return bond
 
 
+def make_ofz_fix(isin: str, issue_date: dt, maturity_date: dt, rate: float, c_coupons: int | None) -> ql.Bond:
+
+    settlement_days = 0
+    face_amount = 1_000.0
+    day_counter = ql.Actual365Fixed()
+
+    schedule = ql.MakeSchedule(
+        effectiveDate=ql.Date().from_date(issue_date),
+        terminationDate=ql.Date().from_date(maturity_date),
+        tenor=ql.Period("182D"),
+        calendar=ql.Russia(),
+        convention=ql.Unadjusted,
+        rule=ql.DateGeneration.Backward
+    )
+
+    first_date = None
+    first_dates_dict = {"RU000A102BT8": dt(2021, 5, 26)}
+    if isin in first_dates_dict.keys():
+        first_date = ql.Date().from_date(first_dates_dict[isin])
+    elif c_coupons and (len(schedule) - 1) > c_coupons:
+        first_date = schedule[2]
+
+    if (first_date):
+
+        schedule = ql.MakeSchedule(
+            effectiveDate=ql.Date().from_date(issue_date),
+            terminationDate=ql.Date().from_date(maturity_date),
+            tenor=ql.Period("182D"),
+            calendar=ql.Russia(),
+            convention=ql.Unadjusted,
+            rule=ql.DateGeneration.Backward,
+            firstDate=first_date
+        )
+
+    leg = ql.Leg()
+
+    rounding = ql.ClosestRounding(2)
+
+    for i in range(len(schedule) - 1):
+        cp = ql.FixedRateCoupon(
+            ql.Russia(ql.Russia.Settlement).adjust(schedule[i + 1]),
+            face_amount,
+            rate,
+            day_counter,
+            schedule[i],
+            schedule[i + 1],
+            paymentRounding=rounding
+        )
+        leg.append(cp)
+
+    bond = ql.Bond(
+        settlement_days,
+        ql.Russia(ql.Russia.Settlement),
+        ql.Date().from_date(issue_date),
+        leg
+    )
+
+    return bond
+
+
 def make_ofz_ruonia_cmp(forecast_curve: ql.YieldTermStructureHandle, issue_date: dt, maturity_date: dt) -> ql.Bond:
 
     index = cmp_ruonia_index(forecast_curve)
@@ -605,7 +666,7 @@ def make_rub_ois_flat_forward(curve_date):
 
     # ИСПОЛЬЗУЕМ PiecewiseLinearForward для постоянных форвардных ставок на хвосте
     # curve = ql.PiecewiseLinearForward(
-    curve = ql.PiecewiseMonotonicParabolicCubicZero(
+    curve = ql.PiecewiseCubicZero(
         0,
         ql.Russia(),
         ois_helpers,
@@ -621,7 +682,13 @@ def make_rub_ois_flat_forward(curve_date):
     last_fwd1d_rate = curve.forwardRate(
         last_date_1, last_date, index.dayCounter(), ql.Simple)
     last_df = curve.discount(last_date)
-    # last_fwd1d_rate = ql.InterestRate(0.30, index.dayCounter(), ql.Simple, ql.Annual)
+
+    # g_p = pd.read_excel('data/dynamic.xlsx')
+    # g_p.set_index(['tradedate'], inplace=True)
+    # beta0 = g_p.loc[[curve_date]]['B1'].values[0]
+    # last_fwd1d_rate = ql.InterestRate(beta0/10000, index.dayCounter(), ql.Simple, ql.Annual)
+    # logger.info(f"{curve_date} : {last_fwd1d_rate.rate()}")
+
     dates = ql.MakeSchedule(curve.referenceDate(), index.fixingCalendar().advance(
         curve.maxDate(), 10, ql.Years), ql.Period('1D'))
     dfs = []
@@ -722,7 +789,7 @@ def calculate_zspread_brent(today: ql.Date, bond: ql.Bond, base_curve: ql.YieldT
     solver = ql.Brent()
     accuracy = 1e-6
     guess = 0.0050  # Стартовое предположение: 50 bps
-    step = 0.0001   # Шаг: 1 bp
+    step = 0.000001   # Шаг: 1 bp
 
     # Решаем уравнение objective_function(s) = 0
     z_spread = solver.solve(objective_function, accuracy, guess, step)
@@ -739,7 +806,7 @@ def cashflows_table(instruments, discount_curve: ql.YieldTermStructureHandle | N
     if isinstance(instruments, dict):
         instruments_dict = instruments
     elif isinstance(instruments, (list, tuple)):
-        instruments_dict = {f"deal_{i}": inst for i,
+        instruments_dict = {f"deal_{i:2}": inst for i,
                             inst in enumerate(instruments, start=1)}
     else:
         instruments_dict = {"deal_1": instruments}
@@ -835,7 +902,6 @@ def cashflows_table(instruments, discount_curve: ql.YieldTermStructureHandle | N
                 else:
                     cf_type = "principal"
 
-
                 today = df = payment_dcf = zero_rate = None
                 if discount_curve:
                     today = discount_curve.referenceDate().to_date()
@@ -843,12 +909,13 @@ def cashflows_table(instruments, discount_curve: ql.YieldTermStructureHandle | N
                         df = discount_curve.discount(cf.date())
                         payment_dcf = discount_curve.dayCounter().yearFraction(
                             discount_curve.referenceDate(), cf.date())
-                        zero_rate = discount_curve.zeroRate(cf.date(), discount_curve.dayCounter(), ql.Compounded).rate()
+                        zero_rate = discount_curve.zeroRate(
+                            cf.date(), discount_curve.dayCounter(), ql.Compounded).rate()
 
                 # Собираем финальную запись
                 records.append(
                     {
-                        "today" : today,
+                        "today": today,
                         "deal_id": deal_id,
                         "leg": leg_idx,
                         "type": cf_type,
@@ -861,7 +928,7 @@ def cashflows_table(instruments, discount_curve: ql.YieldTermStructureHandle | N
                         "dcf": dcf,
                         "payment_dcf": payment_dcf,
                         "df": df,
-                        "zero_rate" : zero_rate,
+                        "zero_rate": zero_rate,
                         "rate": rate,
                         "spread": spread,
                         "amount": cf.amount(),
@@ -989,7 +1056,7 @@ def main():
         # 1. Задаем параметры и диапазон дат
 
         start_date = dt(2026, 6, 1)  # Начало диапазона
-        end_date = dt(2026, 7, 15)  # Конец диапазона
+        end_date = dt(2026, 7, 20)  # Конец диапазона
         bps = 1e-4
 
         # Список для сохранения результатов каждой итерации
@@ -998,12 +1065,13 @@ def main():
         provider = ExcelPriceProvider("data/history.xlsx")
 
         # securities = {"SU29028RMFS6":make_bond_6, "SU29026RMFS0":make_bond_5}
-        bonds = load_bond_list()
+        bonds_df = load_bond_list('data/ofz_fix.xlsx')
         securities = pd.read_excel('data/securities.xlsx')
         securities = securities.set_index('isin')
 
         # 2. Цикл по диапазону дат и бумагам
-
+        bonds = {}
+        base_curve = None
         for current_date in [d.to_date() for d in ql.Russia().businessDayList(ql.Date().from_date(start_date), ql.Date().from_date(end_date))]:
             try:
 
@@ -1016,13 +1084,31 @@ def main():
                 # plot_1D(forecast_curve)
 
                 # for sec_id, builder in securities.items():
-                for idx, r in bonds.iterrows():
+                for idx, r in bonds_df.iterrows():
 
-                    sec_id = securities.loc[r['ISIN']]['secid']
+                    isin = r['ISIN']
+                    sec_id = securities.loc[isin]['secid']
                     effective_date = r['Начало начисления купонов']
                     maturity_date = r['Погашение']
+                    rate = r['Текущий купон, %']
+                    rate = rate / 100 if rate else 0
+                    coupon_counts = re.findall(r"1-(\d+)\s+купоны", r['Купон'])
+                    if len(coupon_counts) > 0:
+                        c_coupons = int(coupon_counts[0])
+                    else:
+                        c_coupons = None
 
-                    # Получаем цену на текущую дату
+                    # if (isin not in ['RU000A102BT8']):
+                    #     continue
+
+                    if r['Тип ставки'] == 'Фиксированная':
+                        bond = make_ofz_fix(
+                            isin, effective_date, maturity_date, rate, c_coupons)
+                    else:
+                        bond = make_ofz_ruonia_cmp(
+                            forecast_curve, effective_date, maturity_date)
+
+                        # Получаем цену на текущую дату
                     close_price, moex_z_spread, moex_aci, moex_z_spread_waprice, wap_price, moex_ytm_at_wap = provider.get_values(
                         sec_id, current_date, ['CLOSE', 'ZSPREAD', 'ACCINT', 'ZSPREADATWAPRICE', 'WAPRICE', 'YIELDATWAP'])
 
@@ -1031,11 +1117,7 @@ def main():
                     if moex_z_spread is None:
                         logger.warning(
                             f"Нет moex_z_spread для {sec_id} на {current_date}, пропускаем.")
-
                         continue
-
-                    bond = make_ofz_ruonia_cmp(
-                        forecast_curve, effective_date, maturity_date)
 
                     base_curve = forecast_curve
                     pricing_engine = ql.DiscountingBondEngine(base_curve)
@@ -1064,14 +1146,22 @@ def main():
                         / bps
                     )
 
+                    if current_date == dt(2026, 7, 15).date():
+                        if sec_id == "SU26237RMFS6": 
+                            user_input = input("Enter something: ")
+                            logger.info(f"{bond.accruedAmount(ql.Date().from_date(current_date))}")
+
                     logger.info(
                         f"Расчет для {sec_id} на {current_date} успешно выполнен.")
 
+                    ttm = (maturity_date.to_pydatetime().date() -
+                           current_date) / 365
                     # Сохраняем метрики дня в словарь
                     results_list.append(
                         {
                             "Date": current_date.strftime("%Y-%m-%d"),
                             "SECID": sec_id,
+                            "Maturity": ttm,
                             "CleanPrice": clean_price,
                             "NPV": npv,
                             "ACI": aci,
@@ -1084,12 +1174,13 @@ def main():
                         }
                     )
 
-                    # Опционально: сохраняем кэш-флоу для каждого дня отдельно
-                    cf_table = cashflows_table(bond, base_curve)
-                    cf_table.to_excel(
-                        f"out/{current_date.strftime('%Y-%m-%d')}_{sec_id}_cf.xlsx"
-                    )
-                    # break
+                    # # Опционально: сохраняем кэш-флоу для каждого дня отдельно
+                    # cf_table = cashflows_table(bond, base_curve)
+                    # cf_table.to_excel(
+                    #     f"out/{current_date.strftime('%Y-%m-%d')}_{sec_id}_cf.xlsx"
+                    # )
+                    # # break
+                    bonds[isin] = bond
 
             except Exception as item_error:
                 logger.error(
@@ -1098,10 +1189,17 @@ def main():
         # 3. Сохранение итоговой таблицы по всем датам в один файл
         if results_list:
             df_results = pd.DataFrame(results_list)
-            df_results['Diff'] = (
+            df_results['Diff_ZSpread'] = (
                 df_results['ZSPREADATWAPRICE'] - df_results['Z_Spread']).round(1)
+            df_results['Diff_YTM'] = (
+                df_results['YIELDATWAP'] - df_results['YTM']).round(2)
+            df_results['Diff_ACI'] = (
+                df_results['ACCINT'] - df_results['ACI']).round(2)
+
             print(df_results.groupby('SECID').agg({
-                'Diff': ['min', 'max', 'mean']
+                'Diff_ZSpread': ['min', 'max', 'mean'],
+                'Diff_YTM': ['min', 'max', 'mean'],
+                'Diff_ACI': ['min', 'max', 'mean']
             })
             )
             output_path = f"out/metrics_history.xlsx"
@@ -1109,6 +1207,10 @@ def main():
             logger.info(f"Все результаты успешно сохранены в {output_path}")
         else:
             logger.warning("Нет данных для сохранения.")
+
+        cf_all = cashflows_table(bonds, base_curve)
+        cf_all = cf_all[cf_all['type'].isin(['interest'])]
+        cf_all.to_excel('out/all_bonds_cf.xlsx')
 
     except Exception as e:
         logger.error(f"Глобальная ошибка в main: {e}")

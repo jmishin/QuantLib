@@ -83,10 +83,17 @@ namespace QuantLib {
                                                     refPeriodEnd_) - 1.0));
         } else {
             // usual case
-            return paymentRounding_(nominal()*(rate_.compoundFactor(accrualStartDate_,
+            auto cfFullPeriod = rate_.compoundFactor(accrualStartDate_,
+                                                   accrualEndDate_,
+                                                   refPeriodStart_,
+                                                   refPeriodEnd_) - 1.0;
+            auto cfParialPeriod = rate_.compoundFactor(accrualStartDate_,
                                                    std::min(d,accrualEndDate_),
                                                    refPeriodStart_,
-                                                   refPeriodEnd_) - 1.0));
+                                                   refPeriodEnd_) - 1.0;
+
+            Real accrued = cfParialPeriod/cfFullPeriod*amount();
+            return   paymentRounding_(accrued + (accrued >= 0 ? 1e-12 : -1e-12));
         }
     }
 
