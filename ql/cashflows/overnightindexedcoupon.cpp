@@ -69,7 +69,7 @@ namespace QuantLib {
                     const Date& rateComputationStartDate,
                     const Date& rateComputationEndDate,
                     const Date& exCouponDate,
-                    const ext::optional<Integer>& roundingPrecision,
+                    const std::optional<Integer>& roundingPrecision,
                     const Rounding& paymentRounding)
     : FloatingRateCoupon(paymentDate, nominal, startDate, endDate,
                          lookbackDays,

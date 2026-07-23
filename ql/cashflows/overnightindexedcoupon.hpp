@@ -76,7 +76,7 @@ namespace QuantLib {
                     const Date& rateComputationStartDate = Date(),
                     const Date& rateComputationEndDate = Date(),
                     const Date& exCouponDate = Date(),
-                    const ext::optional<Integer>& roundingPrecision = ext::nullopt,
+                    const std::optional<Integer>& roundingPrecision = std::nullopt,
                     const Rounding& paymentRounding = Rounding());
         //! \name Inspectors
         //@{
