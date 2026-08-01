@@ -156,7 +156,7 @@ int main() {
                 ext::make_shared<DiscountingBondEngine>(Handle<YieldTermStructure>(spreadedCurve));
             bond.setPricingEngine(spreadedEngine);
 
-            auto npv = bond.NPV();
+            // auto npv = bond.NPV();
 
             // Определение лямбда-функции невязки целевой цены
             auto discrepancy = [&](Spread s) -> Real {

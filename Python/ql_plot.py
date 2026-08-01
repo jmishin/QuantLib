@@ -65,6 +65,8 @@ def plot_1D(curve_handle):
 
     plt.show()
 
+import inspect
+import re
 
 if __name__ == "__main__":
     # --- ИНИЦИАЛИЗАЦИЯ ТЕСТОВОЙ КРИВОЙ (как в реальных примерах) ---
@@ -75,6 +77,21 @@ if __name__ == "__main__":
     flat_curve = ql.FlatForward(0, ql.Russia(), 0.05, ql.ActualActual(ql.ActualActual.ISDA))
     curve_handle = ql.YieldTermStructureHandle(flat_curve)
 
-    plot_1D(curve_handle)
+    # plot_1D(curve_handle)
+
+
+    # Get all classes exported by the library
+    classes = inspect.getmembers(ql, inspect.isclass)
+
+    # ^Piecewise   -> Строка строго должна начинаться с "Piecewise" (чувствительно к регистру)
+    # .*           -> Между "Piecewise" и целевым словом может быть любой текст
+    # (?i:forward|zero|discount) — флаг 'i' встроен внутрь группы
+    pattern = r"^Piecewise.*(?i:forward|zero|discount)"
+    for name, obj in classes:
+
+        if re.search(pattern, name):
+            print(f"'{name}':ql.{name}(*params),")
+
+
 
 

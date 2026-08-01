@@ -74,4 +74,4 @@ def total_clean_unlock(input_file, output_file):
 if __name__ == "__main__":
 
     # Example Usage
-    total_clean_unlock(r"/Users/tom/Documents/interest-rate-swap-pricer-v10/swap-pricer-v10-o365.xlsm", "swap-pricer-v10-o365.xlsm")
+    total_clean_unlock(r"/Users/tom/Documents/interest-rate-swap-pricer-v10/swap-pricer-v10-o365.xlsm", "../swap-pricer-v10-o365.xlsm")

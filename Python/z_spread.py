@@ -635,7 +635,7 @@ def make_rub_ois_flat_forward(curve_date):
     ois_helpers = []
     for tenor in ois_data:
         q = ql.SimpleQuote(ois_data[tenor] / 100)
-        if tenor == "1D":
+        if tenor == "ON":
             ois_helpers.append(
                 ql.OISRateHelper.forDates(
                     today,
@@ -664,17 +664,30 @@ def make_rub_ois_flat_forward(curve_date):
     #             )
     #         )
 
-    # ИСПОЛЬЗУЕМ PiecewiseLinearForward для постоянных форвардных ставок на хвосте
-    # curve = ql.PiecewiseLinearForward(
-    curve = ql.PiecewiseCubicZero(
-        0,
-        ql.Russia(),
-        ois_helpers,
-        ql.Actual365Fixed()
-    )
+    params = [0,
+              ql.Russia(),
+              ois_helpers,
+              ql.Actual365Fixed()
+              ]
 
-    # curve.enableExtrapolation()
+    piecewise_methods = {
+       
+        # 'PiecewiseLogLinearDiscount': ql.PiecewiseLogLinearDiscount(*params),      
+        # 'PiecewiseLogMixedLinearCubicDiscount': ql.PiecewiseLogMixedLinearCubicDiscount(*params),    
+        # 'PiecewiseLogParabolicCubicDiscount': ql.PiecewiseLogParabolicCubicDiscount(*params),
+        # 'PiecewiseMonotonicLogParabolicCubicDiscount': ql.PiecewiseMonotonicLogParabolicCubicDiscount(*params),
+        # 'PiecewiseMonotonicParabolicCubicZero': ql.PiecewiseMonotonicParabolicCubicZero(*params),
+        'PiecewiseNaturalCubicZero': ql.PiecewiseNaturalCubicZero(*params),
+        # 'PiecewiseNaturalLogCubicDiscount': ql.PiecewiseNaturalLogCubicDiscount(*params),      
+        # 'PiecewiseParabolicCubicZero': ql.PiecewiseParabolicCubicZero(*params),    
+    }
 
+    handles = {k: add_tail(index, v) for k, v in piecewise_methods.items()}
+
+    return handles
+
+
+def add_tail(index, curve):
     # extend curve with flat forward 1D
     cal = index.fixingCalendar()
     last_date = curve.maxDate()
@@ -709,7 +722,6 @@ def make_rub_ois_flat_forward(curve_date):
 
     assert (curve.maxDate() == dates.dates()[-1])
     handle = ql.YieldTermStructureHandle(curve)
-
     return handle
 
 
@@ -1055,8 +1067,8 @@ def main():
 
         # 1. Задаем параметры и диапазон дат
 
-        start_date = dt(2026, 6, 1)  # Начало диапазона
-        end_date = dt(2026, 7, 20)  # Конец диапазона
+        start_date = dt(2026, 1, 1)  # Начало диапазона
+        end_date = dt.today()  # Конец диапазона
         bps = 1e-4
 
         # Список для сохранения результатов каждой итерации
@@ -1080,111 +1092,113 @@ def main():
                 ql.Settings.instance().evaluationDate = today
 
                 # Инициализация кривой и облигации
-                forecast_curve = make_rub_ois_flat_forward(current_date)
-                # plot_1D(forecast_curve)
+                curves = make_rub_ois_flat_forward(current_date)
+                # forecast_curve = make_rub_ois_flat_forward(current_date)
+                for curve_name, forecast_curve in curves.items():
+                    # plot_1D(forecast_curve)
 
-                # for sec_id, builder in securities.items():
-                for idx, r in bonds_df.iterrows():
+                    # for sec_id, builder in securities.items():
+                    for idx, r in bonds_df.iterrows():
 
-                    isin = r['ISIN']
-                    sec_id = securities.loc[isin]['secid']
-                    effective_date = r['Начало начисления купонов']
-                    maturity_date = r['Погашение']
-                    rate = r['Текущий купон, %']
-                    rate = rate / 100 if rate else 0
-                    coupon_counts = re.findall(r"1-(\d+)\s+купоны", r['Купон'])
-                    if len(coupon_counts) > 0:
-                        c_coupons = int(coupon_counts[0])
-                    else:
-                        c_coupons = None
+                        isin = r['ISIN']
+                        sec_id = securities.loc[isin]['secid']
+                        effective_date = r['Начало начисления купонов']
+                        maturity_date = r['Погашение']
+                        rate = r['Текущий купон, %']
+                        rate = rate / 100 if rate else 0
+                        coupon_counts = re.findall(r"1-(\d+)\s+купоны", r['Купон'])
+                        if len(coupon_counts) > 0:
+                            c_coupons = int(coupon_counts[0])
+                        else:
+                            c_coupons = None
 
-                    # if (isin not in ['RU000A102BT8']):
-                    #     continue
+                        # if (isin not in ['RU000A102BT8']):
+                        #     continue
 
-                    if r['Тип ставки'] == 'Фиксированная':
-                        bond = make_ofz_fix(
-                            isin, effective_date, maturity_date, rate, c_coupons)
-                    else:
-                        bond = make_ofz_ruonia_cmp(
-                            forecast_curve, effective_date, maturity_date)
+                        if r['Тип ставки'] == 'Фиксированная':
+                            bond = make_ofz_fix(
+                                isin, effective_date, maturity_date, rate, c_coupons)
+                        else:
+                            bond = make_ofz_ruonia_cmp(
+                                forecast_curve, effective_date, maturity_date)
 
-                        # Получаем цену на текущую дату
-                    close_price, moex_z_spread, moex_aci, moex_z_spread_waprice, wap_price, moex_ytm_at_wap = provider.get_values(
-                        sec_id, current_date, ['CLOSE', 'ZSPREAD', 'ACCINT', 'ZSPREADATWAPRICE', 'WAPRICE', 'YIELDATWAP'])
+                            # Получаем цену на текущую дату
+                        close_price, moex_z_spread, moex_aci, moex_z_spread_waprice, wap_price, moex_ytm_at_wap = provider.get_values(
+                            sec_id, current_date, ['CLOSE', 'ZSPREAD', 'ACCINT', 'ZSPREADATWAPRICE', 'WAPRICE', 'YIELDATWAP'])
 
-                    clean_price = wap_price
+                        clean_price = wap_price
 
-                    if moex_z_spread is None:
-                        logger.warning(
-                            f"Нет moex_z_spread для {sec_id} на {current_date}, пропускаем.")
-                        continue
+                        if moex_z_spread is None:
+                            logger.warning(
+                                f"Нет moex_z_spread для {sec_id} на {current_date}, пропускаем.")
+                            continue
 
-                    base_curve = forecast_curve
-                    pricing_engine = ql.DiscountingBondEngine(base_curve)
-                    bond.setPricingEngine(pricing_engine)
+                        base_curve = forecast_curve
+                        pricing_engine = ql.DiscountingBondEngine(base_curve)
+                        bond.setPricingEngine(pricing_engine)
 
-                    market_price = ql.BondPrice(
-                        clean_price, ql.BondPrice.Clean)
+                        market_price = ql.BondPrice(
+                            clean_price, ql.BondPrice.Clean)
 
-                    # Расчет метрик
-                    npv = bond.NPV()
-                    aci = bond.accruedAmount(
-                        today) * bond.notional(today) / 100
-                    ytm = (
-                        bond.bondYield(
-                            market_price,
-                            ql.Actual365Fixed(),
-                            ql.Compounded,
-                            ql.Annual,
+                        # Расчет метрик
+                        npv = bond.NPV()
+                        aci = bond.accruedAmount(
+                            today) * bond.notional(today) / 100
+                        ytm = (
+                            bond.bondYield(
+                                market_price,
+                                ql.Actual365Fixed(),
+                                ql.Compounded,
+                                ql.Annual,
+                            )
+                            * 100
                         )
-                        * 100
-                    )
-                    z_spread = (
-                        calculate_zspread_brent(
-                            today, bond, forecast_curve, market_price.amount()
+                        z_spread = (
+                            calculate_zspread_brent(
+                                today, bond, forecast_curve, market_price.amount()
+                            )
+                            / bps
                         )
-                        / bps
-                    )
 
-                    if current_date == dt(2026, 7, 15).date():
-                        if sec_id == "SU26237RMFS6": 
-                            user_input = input("Enter something: ")
-                            logger.info(f"{bond.accruedAmount(ql.Date().from_date(current_date))}")
+                        # if current_date == dt(2026, 7, 15).date():
+                        #     if sec_id == "SU26237RMFS6":
+                        #         user_input = input("Enter something: ")
+                        #         logger.info(f"{bond.accruedAmount(ql.Date().from_date(current_date))}")
 
-                    logger.info(
-                        f"Расчет для {sec_id} на {current_date} успешно выполнен.")
+                        logger.info(
+                            f"Расчет для {curve_name}-{sec_id}-{current_date} успешно выполнен.")
 
-                    ttm = (maturity_date.to_pydatetime().date() -
-                           current_date) / 365
-                    # Сохраняем метрики дня в словарь
-                    results_list.append(
-                        {
-                            "Date": current_date.strftime("%Y-%m-%d"),
-                            "SECID": sec_id,
-                            "Maturity": ttm,
-                            "CleanPrice": clean_price,
-                            "NPV": npv,
-                            "ACI": aci,
-                            "YTM": ytm,
-                            "Z_Spread": z_spread,
-                            "ZSPREAD": moex_z_spread * 100 if moex_z_spread is not None else None,
-                            "ZSPREADATWAPRICE": moex_z_spread_waprice * 100 if moex_z_spread_waprice is not None else None,
-                            "ACCINT": moex_aci,
-                            "YIELDATWAP": moex_ytm_at_wap
-                        }
-                    )
+                        ttm = (maturity_date.to_pydatetime().date() -
+                            current_date) / 365
+                        # Сохраняем метрики дня в словарь
+                        results_list.append(
+                            {
+                                "Date": current_date.strftime("%Y-%m-%d"),
+                                "Curve": curve_name,
+                                "SECID": sec_id,
+                                "Maturity": ttm,
+                                "CleanPrice": clean_price,
+                                "NPV": npv,
+                                "ACI": aci,
+                                "YTM": ytm,
+                                "Z_Spread": z_spread,
+                                "ZSPREAD": moex_z_spread * 100 if moex_z_spread is not None else None,
+                                "ZSPREADATWAPRICE": moex_z_spread_waprice * 100 if moex_z_spread_waprice is not None else None,
+                                "ACCINT": moex_aci,
+                                "YIELDATWAP": moex_ytm_at_wap
+                            }
+                        )
 
-                    # # Опционально: сохраняем кэш-флоу для каждого дня отдельно
-                    # cf_table = cashflows_table(bond, base_curve)
-                    # cf_table.to_excel(
-                    #     f"out/{current_date.strftime('%Y-%m-%d')}_{sec_id}_cf.xlsx"
-                    # )
-                    # # break
-                    bonds[isin] = bond
+                        # # Опционально: сохраняем кэш-флоу для каждого дня отдельно
+                        # cf_table = cashflows_table(bond, base_curve)
+                        # cf_table.to_excel(
+                        #     f"out/{current_date.strftime('%Y-%m-%d')}_{sec_id}_cf.xlsx"
+                        # )
+                        # # break
+                        bonds[isin] = bond
 
             except Exception as item_error:
-                logger.error(
-                    f"Ошибка при расчете на дату {current_date}: {item_error}")
+                logger.exception(f"Ошибка при расчете на дату {current_date}: {item_error}", item_error)
 
         # 3. Сохранение итоговой таблицы по всем датам в один файл
         if results_list:
@@ -1196,7 +1210,7 @@ def main():
             df_results['Diff_ACI'] = (
                 df_results['ACCINT'] - df_results['ACI']).round(2)
 
-            print(df_results.groupby('SECID').agg({
+            print(df_results.groupby(['Curve', 'SECID']).agg({
                 'Diff_ZSpread': ['min', 'max', 'mean'],
                 'Diff_YTM': ['min', 'max', 'mean'],
                 'Diff_ACI': ['min', 'max', 'mean']

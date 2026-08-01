@@ -25,6 +25,7 @@ def generate_cbonds_table(start_date_str, end_date_str, output_file="out/cbonds_
 
     # 3. Базовый шаблон параметров (term и CbondsID) из вашего примера
     base_records = [
+        ("ON", 1829), 
         ("1W", 93204),
         ("2W", 93206),
         ("1M", 93208),
@@ -63,7 +64,7 @@ def generate_cbonds_table(start_date_str, end_date_str, output_file="out/cbonds_
     columns = ["quoteDate", "term", "CbondsID", "rate", "instrument"]
     df = pd.DataFrame(table_data, columns=columns)
 
-    df.to_csv(output_file, index=False)
+    df.to_csv(output_file, index=False, sep=';')
     print(
         f"Таблица успешно создана! Сохранено строк: {len(df)} в файл '{output_file}'"
     )
@@ -72,7 +73,7 @@ def generate_cbonds_table(start_date_str, end_date_str, output_file="out/cbonds_
 # --- Пример запуска скрипта ---
 if __name__ == "__main__":
     # Укажите нужный вам период (ГГГГ-ММ-ДД)
-    START = "2026-06-01"
-    END = "2026-07-16"
+    START = "2026-01-01"
+    END = datetime.date.today().isoformat()
 
     generate_cbonds_table(START, END)

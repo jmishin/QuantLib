@@ -9,6 +9,8 @@ import json
 from time import sleep
 from datetime import datetime as dt
 
+from z_spread import load_bond_list
+
 
 # --- Конфигурация логирования ---
 logging.basicConfig(
@@ -132,11 +134,12 @@ if __name__ == "__main__":
     # Тестируем на ОФЗ-ПК (флоатере), который обсуждали ранее
     # bond_id = "SU26238RMFS4"
 
-    # securities = MoexISS.securities("RU000A")
-    # securities.to_excel(r'data/securities.xlsx')
+    securities = MoexISS.securities("RU000A")
+    securities.to_excel(r'data/securities.xlsx')
 
     sec = pd.read_excel('data/securities.xlsx')
-    isin_list = ["RU000A10A7D2", "RU000A10AA93", "RU000A10D4Z9", "RU000A10D525"]
+    bonds_df = load_bond_list('data/ofz_fix.xlsx')
+    isin_list = bonds_df['ISIN'].unique() #["RU000A10A7D2", "RU000A10AA93", "RU000A10D4Z9", "RU000A10D525"]
 
     data = desc = None
     history = pd.DataFrame()
