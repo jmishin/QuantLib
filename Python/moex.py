@@ -134,8 +134,8 @@ if __name__ == "__main__":
     # Тестируем на ОФЗ-ПК (флоатере), который обсуждали ранее
     # bond_id = "SU26238RMFS4"
 
-    securities = MoexISS.securities("RU000A")
-    securities.to_excel(r'data/securities.xlsx')
+    # securities = MoexISS.securities("RU000A")
+    # securities.to_excel(r'data/securities.xlsx')
 
     sec = pd.read_excel('data/securities.xlsx')
     bonds_df = load_bond_list('data/ofz_fix.xlsx')
